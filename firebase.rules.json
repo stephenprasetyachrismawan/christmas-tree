@@ -1,0 +1,39 @@
+{
+  "rules": {
+    "userGroups": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "groups": {
+      "$groupCode": {
+        ".read": "auth != null",
+        "meta": {
+          ".write": "auth != null && (!data.exists() || root.child('groups/' + $groupCode + '/members/' + auth.uid).exists())"
+        },
+        "members": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && (data.exists() || !root.child('groups/' + $groupCode + '/members').exists() || root.child('groups/' + $groupCode + '/members').numChildren() < 4)"
+          }
+        },
+        "themes": {
+          "$themeId": {
+            ".write": "auth != null && root.child('groups/' + $groupCode + '/members/' + auth.uid).exists() && (!data.child('status').exists() || data.child('status').val() != 'completed')"
+          }
+        },
+        "reactions": {
+          ".write": "auth != null && root.child('groups/' + $groupCode + '/members/' + auth.uid).exists()"
+        }
+      }
+    },
+    "presence": {
+      "$groupCode": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid"
+        }
+      }
+    }
+  }
+}

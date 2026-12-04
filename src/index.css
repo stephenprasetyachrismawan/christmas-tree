@@ -1,0 +1,1437 @@
+:root {
+  /* Duolingo-inspired Color System */
+  --duo-snow: #ffffff;
+  --duo-polar: #f7f7f7;
+  --duo-swan: #e5e5e5;
+  --duo-hare: #afafaf;
+  --duo-wolf: #777777;
+  --duo-eel: #4b4b4b;
+
+  --duo-green: #58cc02;
+  --duo-green-lip: #58a700;
+  --duo-green-bg: #d7ffb8;
+
+  --duo-blue: #1cb0f6;
+  --duo-blue-lip: #1899d6;
+  --duo-blue-bg: #ddf4ff;
+
+  --duo-gold: #ffc800;
+  --duo-gold-lip: #e5a900;
+  --duo-gold-bg: #fff5cc;
+
+  --duo-red: #ff4b4b;
+  --duo-red-lip: #ea2b2b;
+  --duo-red-bg: #ffdfe0;
+
+  --font-display: 'Fredoka', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--duo-snow);
+  color: var(--duo-eel);
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.w-full {
+  width: 100%;
+}
+
+/* ---------------- CHUNKY 3D DUOLINGO BUTTONS ---------------- */
+
+.duo-btn,
+.btn-primary,
+.btn-secondary,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 14px;
+  padding: 13px 18px;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+
+.duo-btn:disabled,
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.duo-btn-green,
+.btn-primary {
+  background: var(--duo-green);
+  color: #ffffff;
+  border: 2px solid var(--duo-green);
+  border-bottom: 4px solid var(--duo-green-lip);
+}
+
+.duo-btn-green:active:not(:disabled),
+.btn-primary:active:not(:disabled) {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.duo-btn-blue {
+  background: var(--duo-blue);
+  color: #ffffff;
+  border: 2px solid var(--duo-blue);
+  border-bottom: 4px solid var(--duo-blue-lip);
+}
+
+.duo-btn-blue:active:not(:disabled) {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.duo-btn-white,
+.btn-secondary,
+.btn-google {
+  background: var(--duo-snow);
+  color: var(--duo-blue);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+}
+
+.btn-google {
+  color: var(--duo-eel);
+}
+
+.duo-btn-white:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.btn-google:active:not(:disabled) {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.btn-ghost {
+  background: transparent;
+  border: none;
+  color: var(--duo-wolf);
+}
+
+.duo-btn-sm,
+.btn-sm {
+  padding: 10px 14px;
+  font-size: 0.8rem;
+}
+
+.duo-round-btn,
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--duo-snow);
+  color: var(--duo-eel);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.08s ease;
+}
+
+.duo-round-btn:active,
+.icon-btn:active {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.duo-close-btn,
+.duo-close-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--duo-polar);
+  border: 2px solid var(--duo-swan);
+  color: var(--duo-wolf);
+  cursor: pointer;
+}
+
+.duo-close-sm {
+  width: 28px;
+  height: 28px;
+}
+
+/* ---------------- SCREENS (CLEAN WHITE DUOLINGO CANVAS) ---------------- */
+
+.screen {
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--duo-snow);
+  padding: max(20px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+}
+
+.loading-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--duo-wolf);
+  font-weight: 700;
+}
+
+.loading-logo {
+  width: 56px;
+  height: 56px;
+}
+
+/* ---------------- LOGIN ---------------- */
+
+.login-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 5px solid var(--duo-swan);
+  border-radius: 22px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.login-brand {
+  text-align: center;
+}
+
+.login-logo-img {
+  width: 100%;
+  max-width: 260px;
+  border-radius: 16px;
+  display: block;
+  margin: 0 auto 14px;
+}
+
+.login-tagline {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--duo-wolf);
+}
+
+.login-highlights {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.highlight-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--duo-polar);
+  border: 2px solid var(--duo-swan);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--duo-eel);
+}
+
+.highlight-item svg {
+  color: var(--duo-green);
+  flex-shrink: 0;
+}
+
+.info-banner,
+.warn-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.info-banner {
+  background: var(--duo-blue-bg);
+  border: 2px solid var(--duo-blue);
+  color: #126fa0;
+}
+
+.warn-banner {
+  background: var(--duo-red-bg);
+  border: 2px solid var(--duo-red);
+  color: #b41e1e;
+}
+
+.demo-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.demo-badge {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #126fa0;
+  background: var(--duo-blue-bg);
+  padding: 7px 10px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.demo-hint {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--duo-wolf);
+  text-align: center;
+}
+
+.field-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--duo-eel);
+  margin: 6px 0 4px;
+}
+
+.text-input {
+  width: 100%;
+  background: var(--duo-polar);
+  border: 2px solid var(--duo-swan);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--duo-eel);
+  outline: none;
+}
+
+.text-input:focus {
+  border-color: var(--duo-blue);
+  background: var(--duo-snow);
+}
+
+.code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.textarea-input {
+  resize: none;
+  line-height: 1.45;
+}
+
+.error-text {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--duo-red);
+}
+
+/* ---------------- LOBBY ---------------- */
+
+.lobby-screen {
+  max-width: 500px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lobby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lobby-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.lobby-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.lobby-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--duo-green);
+}
+
+.lobby-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--duo-wolf);
+}
+
+.lobby-hero {
+  background: var(--duo-polar);
+  border: 2px solid var(--duo-swan);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.user-greeting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 2px solid var(--duo-snow);
+}
+
+.avatar-circle img,
+.mini-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.greeting-label {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.1rem;
+  color: var(--duo-eel);
+}
+
+.greeting-sub {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--duo-wolf);
+}
+
+.lobby-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.section-title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--duo-eel);
+}
+
+.empty-state {
+  background: var(--duo-polar);
+  border: 2px dashed var(--duo-swan);
+  border-radius: 18px;
+  padding: 28px 18px;
+  text-align: center;
+}
+
+.empty-title {
+  margin: 0 0 6px;
+  font-weight: 800;
+  color: var(--duo-eel);
+}
+
+.empty-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--duo-wolf);
+  line-height: 1.5;
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group-card {
+  width: 100%;
+  text-align: left;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  border-radius: 18px;
+  padding: 15px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+
+.group-card:active {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.group-card-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.group-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.02rem;
+  color: var(--duo-eel);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-code-chip {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--duo-blue-bg);
+  color: #126fa0;
+  flex-shrink: 0;
+}
+
+.group-theme-line {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--duo-wolf);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.group-members-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.avatar-stack,
+.online-avatars {
+  display: flex;
+  align-items: center;
+}
+
+.mini-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--duo-snow);
+  margin-left: -7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #111413;
+  overflow: hidden;
+}
+
+.mini-avatar:first-child {
+  margin-left: 0;
+}
+
+.mini-avatar.is-offline {
+  opacity: 0.45;
+}
+
+.member-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--duo-wolf);
+}
+
+.group-chevron {
+  color: var(--duo-hare);
+  flex-shrink: 0;
+}
+
+/* ---------------- 3D WORKSPACE (DUOLINGO LESSON HUD) ---------------- */
+
+.workspace-screen {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: #0b1914;
+}
+
+.tree-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.partner-3d-badge {
+  background: var(--duo-snow);
+  color: var(--duo-eel);
+  border: 2px solid var(--duo-blue);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Duolingo Lesson Top Bar */
+.duo-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: max(12px, env(safe-area-inset-top)) 12px 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.duo-topbar > * {
+  pointer-events: auto;
+}
+
+.duo-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.duo-progress-wrap {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  border-radius: 14px;
+  padding: 6px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.duo-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--duo-eel);
+}
+
+.duo-theme-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.duo-theme-pct {
+  color: var(--duo-green-lip);
+  flex-shrink: 0;
+}
+
+.duo-progress-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--duo-swan);
+  overflow: hidden;
+}
+
+.duo-progress-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--duo-green);
+  transition: width 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.duo-progress-fill.is-gold {
+  background: var(--duo-gold);
+}
+
+.duo-progress-shine {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  right: 6px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* Members + Map Strip */
+.ws-members-strip {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 62px);
+  left: 12px;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.duo-map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 3px solid var(--duo-swan);
+  color: var(--duo-eel);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Floating Placement / Archive Banner */
+.duo-floating-banner {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 102px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 14px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+}
+
+.duo-floating-banner.is-blue {
+  background: var(--duo-blue);
+  color: #ffffff;
+  border: 2px solid var(--duo-blue);
+  border-bottom: 4px solid var(--duo-blue-lip);
+}
+
+.duo-floating-banner.is-gold {
+  background: var(--duo-gold);
+  color: var(--duo-eel);
+  border: 2px solid var(--duo-gold);
+  border-bottom: 4px solid var(--duo-gold-lip);
+}
+
+.duo-banner-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.25);
+  color: inherit;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+/* Reaction Anchor */
+.reaction-anchor {
+  position: absolute;
+  right: 12px;
+  bottom: calc(184px + env(safe-area-inset-bottom));
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reaction-popover {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 16px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+}
+
+.reaction-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.floating-reactions-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  overflow: hidden;
+}
+
+.floating-reaction-bubble {
+  position: absolute;
+  bottom: 225px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  animation: floatUp 2.1s ease-out forwards;
+}
+
+.rx-emoji {
+  font-size: 1.1rem;
+}
+
+.rx-name {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--duo-eel);
+}
+
+@keyframes floatUp {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  18% { transform: translateY(-20px) scale(1.05); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(-170px) scale(0.92); opacity: 0; }
+}
+
+/* Selected Item Inspector */
+.duo-inspector-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(182px + env(safe-area-inset-bottom));
+  max-width: 430px;
+  margin: 0 auto;
+  z-index: 22;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 5px solid var(--duo-swan);
+  border-radius: 18px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspector-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.inspector-by {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--duo-wolf);
+}
+
+.inspector-wish {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  color: var(--duo-eel);
+}
+
+.inspector-photo-preview {
+  width: 68px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid var(--duo-swan);
+}
+
+.inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.duo-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--duo-snow);
+  color: var(--duo-eel);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.duo-chip-btn:active:not(:disabled) {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.duo-chip-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.duo-chip-btn.is-blue {
+  background: var(--duo-blue-bg);
+  color: #126fa0;
+  border-color: var(--duo-blue);
+  border-bottom-color: var(--duo-blue-lip);
+}
+
+.duo-chip-btn.is-gold {
+  background: var(--duo-gold-bg);
+  color: #9e6e00;
+  border-color: var(--duo-gold);
+  border-bottom-color: var(--duo-gold-lip);
+}
+
+.duo-chip-btn.is-red {
+  background: var(--duo-red-bg);
+  color: #c82222;
+  border-color: var(--duo-red);
+  border-bottom-color: var(--duo-red-lip);
+}
+
+/* Crisp White Duolingo Bottom Tray */
+.duo-bottom-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--duo-snow);
+  border-top: 2px solid var(--duo-swan);
+  border-radius: 24px 24px 0 0;
+  padding: 12px 14px max(10px, env(safe-area-inset-bottom));
+}
+
+.dock-content {
+  margin-bottom: 10px;
+}
+
+.ornament-tray {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.ornament-tray::-webkit-scrollbar {
+  display: none;
+}
+
+.duo-ornament-tile {
+  flex: 0 0 auto;
+  min-width: 74px;
+  padding: 8px 8px 7px;
+  border-radius: 16px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+
+.duo-ornament-tile:active:not(:disabled) {
+  border-bottom-width: 2px;
+  transform: translateY(2px);
+}
+
+.duo-ornament-tile.is-selected {
+  background: var(--duo-blue-bg);
+  border-color: var(--duo-blue);
+  border-bottom-color: var(--duo-blue-lip);
+}
+
+.duo-ornament-tile:disabled {
+  opacity: 0.45;
+}
+
+.duo-ornament-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--duo-eel);
+  white-space: nowrap;
+}
+
+.duo-ornament-tile.is-selected .duo-ornament-label {
+  color: #126fa0;
+}
+
+.dock-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px;
+}
+
+.dock-panel-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+}
+
+.dock-panel-text span {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--duo-wolf);
+}
+
+.atmosphere-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.duo-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.atmosphere-toggles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+/* Quests */
+.quests-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quest-list-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.duo-quest-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--duo-wolf);
+}
+
+.duo-quest-row.is-done {
+  color: var(--duo-eel);
+}
+
+.duo-quest-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  border: 2px solid var(--duo-swan);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.duo-quest-row.is-done .duo-quest-check {
+  background: var(--duo-green);
+  border-color: var(--duo-green);
+  color: #ffffff;
+}
+
+.quest-text {
+  flex: 1;
+}
+
+.duo-quest-count {
+  font-weight: 800;
+  color: var(--duo-green-lip);
+}
+
+/* Duolingo 4-Tab Bar */
+.duo-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  border-top: 2px solid var(--duo-polar);
+  padding-top: 8px;
+}
+
+.duo-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--duo-hare);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.duo-tab.is-active {
+  background: var(--duo-blue-bg);
+  border-color: var(--duo-blue);
+  color: #126fa0;
+}
+
+/* ---------------- WINDING DUOLINGO THEME PATH MAP ---------------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 430px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 5px solid var(--duo-swan);
+  border-radius: 24px;
+  padding: 20px 18px max(22px, env(safe-area-inset-bottom));
+  max-height: 84dvh;
+  overflow-y: auto;
+}
+
+.path-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.path-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--duo-green-lip);
+}
+
+.modal-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--duo-eel);
+}
+
+.modal-desc {
+  margin: 0 0 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--duo-wolf);
+  line-height: 1.45;
+}
+
+.duo-path-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 0 12px;
+}
+
+.duo-path-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+
+.duo-callout-bubble {
+  position: absolute;
+  top: -34px;
+  background: var(--duo-snow);
+  color: var(--duo-green-lip);
+  border: 2px solid var(--duo-swan);
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  animation: bobUp 1.5s ease-in-out infinite;
+}
+
+@keyframes bobUp {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.duo-path-node {
+  width: 72px;
+  height: 66px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+
+.duo-path-node:active:not(:disabled) {
+  transform: translateY(4px);
+}
+
+.duo-path-node.is-current {
+  background: var(--duo-green);
+  color: #ffffff;
+  box-shadow: 0 7px 0 var(--duo-green-lip);
+}
+
+.duo-path-node.is-completed {
+  background: var(--duo-gold);
+  color: #ffffff;
+  box-shadow: 0 7px 0 var(--duo-gold-lip);
+}
+
+.duo-path-node.is-locked {
+  background: var(--duo-swan);
+  color: var(--duo-hare);
+  box-shadow: 0 7px 0 #cecece;
+  cursor: not-allowed;
+}
+
+.duo-path-node.is-viewing {
+  outline: 4px solid var(--duo-blue);
+  outline-offset: 4px;
+}
+
+.duo-path-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.duo-path-label strong {
+  font-family: var(--font-display);
+  color: var(--duo-eel);
+}
+
+.duo-path-label span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--duo-wolf);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.gift-preset-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.gift-swatch-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 3px solid transparent;
+  cursor: pointer;
+}
+
+.gift-swatch-btn.is-selected {
+  box-shadow: 0 0 0 3px var(--duo-blue);
+}
+
+/* Duolingo Green Slide-Up Celebration Banner */
+.duo-celebration-banner {
+  width: 100%;
+  max-width: 440px;
+  background: var(--duo-green-bg);
+  border-top: 3px solid var(--duo-green);
+  border-radius: 24px;
+  padding: 20px 18px max(22px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.duo-celebration-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.duo-celebration-check {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--duo-green);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.duo-celebration-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--duo-green-lip);
+}
+
+.duo-celebration-sub {
+  margin: 3px 0 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #3d7300;
+}
+
+/* Toast */
+.toast-banner {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  background: var(--duo-eel);
+  color: #ffffff;
+  padding: 9px 16px;
+  border-radius: 14px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop {
+    align-items: center;
+  }
+  .duo-bottom-dock {
+    max-width: 480px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 2px solid var(--duo-swan);
+    border-right: 2px solid var(--duo-swan);
+  }
+}

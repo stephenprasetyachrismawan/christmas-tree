@@ -1,0 +1,23 @@
+{
+  "name": "Everglow — Hias Pohon Natal 3D Bersama",
+  "short_name": "Everglow",
+  "description": "Web app gamifikasi menghias pohon Natal 3D bersama partner & teman hingga 4 orang.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b221c",
+  "theme_color": "#0f2d25",
+  "icons": [
+    {
+      "src": "./icon-512.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
