@@ -1435,3 +1435,339 @@ textarea {
     border-right: 2px solid var(--duo-swan);
   }
 }
+
+/* ---------------- ENHANCED UX: COLLAPSIBLE DOCK, MINI PILL, LETTER, POLAROID, YOUTUBE MUSIC ---------------- */
+
+.yt-hidden-player {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  left: -9999px;
+}
+
+.duo-round-btn.is-music-on {
+  background: var(--duo-green);
+  color: #ffffff;
+  border-color: var(--duo-green);
+  border-bottom-color: var(--duo-green-lip);
+}
+
+.duo-floating-banner.is-green {
+  background: var(--duo-green);
+  color: #ffffff;
+  border: 2px solid var(--duo-green);
+  border-bottom: 4px solid var(--duo-green-lip);
+}
+
+.dock-collapse-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 20px;
+  margin: -6px auto 6px;
+  border: none;
+  border-radius: 999px;
+  background: var(--duo-polar);
+  color: var(--duo-wolf);
+  cursor: pointer;
+}
+
+.duo-bottom-dock.is-collapsed {
+  padding-top: 8px;
+}
+
+.duo-bottom-dock.is-collapsed .duo-tabs {
+  border-top: none;
+  padding-top: 2px;
+}
+
+/* Ultra-compact 1-row floating pill for regular ornaments (never covers tree) */
+.mini-floating-pill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(170px + env(safe-area-inset-bottom));
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 16px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  max-width: calc(100% - 20px);
+}
+
+.mini-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 2px solid var(--duo-swan);
+  background: var(--duo-polar);
+  color: var(--duo-eel);
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mini-pill-btn.is-blue {
+  background: var(--duo-blue-bg);
+  border-color: var(--duo-blue);
+  color: #126fa0;
+}
+
+.mini-pill-btn.is-red {
+  background: var(--duo-red-bg);
+  border-color: var(--duo-red);
+  color: #c82222;
+}
+
+.mini-pill-hint {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--duo-wolf);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+/* 360 Panorama Switcher Strip */
+.pano-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.pano-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pano-strip .duo-chip-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Immersive Wax-Sealed Christmas Letter Card */
+.christmas-letter-card {
+  width: 100%;
+  max-width: 390px;
+  background: #fdf6e7;
+  border: 3px solid #dfc080;
+  border-bottom: 6px solid #c9a45c;
+  border-radius: 22px;
+  padding: 26px 22px 18px;
+  text-align: center;
+  position: relative;
+  color: #3a2e25;
+}
+
+.letter-wax-seal {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #b91c2e;
+  color: #fce29d;
+  border: 3px solid #8e1422;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 10px;
+}
+
+.letter-postmark {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #9e2a35;
+}
+
+.letter-divider {
+  width: 56px;
+  height: 2px;
+  background: rgba(185, 28, 46, 0.25);
+  margin: 12px auto 16px;
+}
+
+.letter-body {
+  margin: 0 0 18px;
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-size: 1.08rem;
+  line-height: 1.65;
+  color: #2f241c;
+  white-space: pre-wrap;
+}
+
+.letter-signature {
+  margin: 0 0 18px;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #7d6752;
+}
+
+.letter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.letter-drag-tip {
+  margin: 12px 0 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #9a8570;
+}
+
+/* Immersive Polaroid Photo Lightbox */
+.polaroid-lightbox {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.polaroid-frame-big {
+  width: 100%;
+  background: #faf6ee;
+  border: 2px solid #e5dfd2;
+  border-bottom: 6px solid #d5cebe;
+  border-radius: 16px;
+  padding: 14px 14px 18px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.polaroid-img-big {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+.polaroid-empty {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  background: #e9e4d9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #777;
+  font-weight: 700;
+}
+
+.polaroid-caption-area {
+  text-align: center;
+  padding-top: 12px;
+}
+
+.polaroid-caption-text {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-size: 1rem;
+  color: #2f241c;
+}
+
+.polaroid-by {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #8a7b6c;
+}
+
+.polaroid-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+/* YouTube Christmas Music Modal */
+.music-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.music-track-row {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--duo-snow);
+  border: 2px solid var(--duo-swan);
+  border-bottom: 4px solid var(--duo-swan);
+  cursor: pointer;
+}
+
+.music-track-row.is-playing {
+  background: var(--duo-green-bg);
+  border-color: var(--duo-green);
+  border-bottom-color: var(--duo-green-lip);
+}
+
+.music-play-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--duo-polar);
+  color: var(--duo-eel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.music-track-row.is-playing .music-play-icon {
+  background: var(--duo-green);
+  color: #ffffff;
+}
+
+.music-track-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.music-track-info strong {
+  font-size: 0.86rem;
+  color: var(--duo-eel);
+}
+
+.music-track-info span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--duo-wolf);
+}
+
+.custom-yt-form {
+  border-top: 2px solid var(--duo-polar);
+  padding-top: 10px;
+}
+
+.custom-yt-row {
+  display: flex;
+  gap: 8px;
+}

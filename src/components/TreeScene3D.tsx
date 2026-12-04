@@ -1,9 +1,13 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html, OrbitControls, Sparkles, useGLTF } from '@react-three/drei';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
+import { PANORAMAS } from '../data/themes';
+import { triggerHaptic } from '../utils/sound';
 import type {
   LightsMode,
+  PanoramaId,
   PlacedGift,
   PlacedOrnament,
   PresenceEntry,
@@ -13,6 +17,7 @@ import type {
 
 export interface TreeScene3DProps {
   theme: ThemeConfig;
+  panoramaId: PanoramaId;
   ornaments: PlacedOrnament[];
   gifts: PlacedGift[];
   lightsMode: LightsMode;
@@ -25,27 +30,32 @@ export interface TreeScene3DProps {
   currentUserId: string;
   readOnly?: boolean;
   onPlaceAtPoint: (pos: [number, number, number], normal: [number, number, number]) => void;
+  onMoveOrnament: (
+    ornamentId: string,
+    pos: [number, number, number],
+    normal: [number, number, number]
+  ) => void;
   onSelectOrnament: (id: string | null) => void;
   onSelectGift: (id: string | null) => void;
+  onDragStateChange?: (dragging: boolean) => void;
   canvasRef?: React.MutableRefObject<HTMLCanvasElement | null>;
 }
 
 const TREE_MODELS = {
-  spruce: './models/spruce-tree.glb',
+  pine: './models/pine-tree.glb',
   snowy: './models/snowy-pine-tree.glb',
 } as const;
 
 const ORNAMENT_GLB: Partial<Record<PlacedOrnament['kind'], { url: string; targetSize: number }>> = {
-  bell: { url: './models/jingle-bells.glb', targetSize: 0.24 },
-  stocking: { url: './models/christmas-stocking.glb', targetSize: 0.28 },
-  snowflake: { url: './models/snowflake-decoration.glb', targetSize: 0.26 },
-  lantern: { url: './models/star-lantern.glb', targetSize: 0.28 },
+  bell: { url: './models/jingle-bells.glb', targetSize: 0.22 },
+  stocking: { url: './models/christmas-stocking.glb', targetSize: 0.26 },
+  snowflake: { url: './models/snowflake-decoration.glb', targetSize: 0.24 },
+  lantern: { url: './models/star-lantern.glb', targetSize: 0.26 },
 };
 
 const GIFT_GLB = './models/gift-box.glb';
 
-// Preload core realistic CC0 GLB models
-useGLTF.preload(TREE_MODELS.spruce);
+useGLTF.preload(TREE_MODELS.pine);
 useGLTF.preload(TREE_MODELS.snowy);
 useGLTF.preload(GIFT_GLB);
 
@@ -60,30 +70,90 @@ function mulberry32(seed: number) {
   };
 }
 
-// Approximate radius envelope for spiral lights around the normalized 3.65m GLB tree
-function getEnvelopeRadiusAtY(y: number, isSnowy: boolean): number {
-  const t = Math.max(0, Math.min(1, (y - 0.55) / 3.0));
-  const baseR = isSnowy ? 1.12 : 0.88;
-  return (1 - t) * baseR * (0.94 + 0.1 * Math.sin(t * Math.PI)) + 0.08;
+// Create a soft radial-gradient glow texture once for bright additive twinkling fairy lights
+function createGlowSpriteTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.28, 'rgba(255, 245, 200, 0.85)');
+  grad.addColorStop(0.65, 'rgba(255, 215, 120, 0.22)');
+  grad.addColorStop(1, 'rgba(255, 200, 80, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-// ---------------- REALISTIC CC0 GLB TREE ----------------
+// ---------------- 360° PANORAMIC ENVIRONMENT DOME ----------------
 
-function RealisticGLBTree({
+function PanoramaDome({ panoramaId }: { panoramaId: PanoramaId }) {
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  const url = useMemo(
+    () => PANORAMAS.find((p) => p.id === panoramaId)?.url || PANORAMAS[0].url,
+    [panoramaId]
+  );
+
+  useEffect(() => {
+    const loader = new THREE.TextureLoader();
+    let active = true;
+    loader.load(url, (tex) => {
+      if (!active) {
+        tex.dispose();
+        return;
+      }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      setTexture(tex);
+    });
+    return () => {
+      active = false;
+    };
+  }, [url]);
+
+  useEffect(() => () => texture?.dispose(), [texture]);
+
+  if (!texture) return null;
+
+  return (
+    <mesh scale={[-1, 1, 1]} position={[0, 1.5, 0]}>
+      <sphereGeometry args={[24, 48, 32]} />
+      <meshBasicMaterial map={texture} side={THREE.BackSide} color="#c9c5be" depthWrite={false} />
+    </mesh>
+  );
+}
+
+// ---------------- REALISTIC WIDE PINE TREE + TREE-HUGGING LIGHTS ----------------
+
+function RealisticTreeAndLights({
   theme,
+  lightsMode,
   placementMode,
+  isDraggingOrnament,
   onPlaceAtPoint,
+  onDragMoveOnTree,
 }: {
   theme: ThemeConfig;
+  lightsMode: LightsMode;
   placementMode: boolean;
+  isDraggingOrnament: boolean;
   onPlaceAtPoint: (pos: [number, number, number], normal: [number, number, number]) => void;
+  onDragMoveOnTree: (pos: [number, number, number], normal: [number, number, number]) => void;
 }) {
   const isSnowy = theme.frostAmount >= 0.4;
-  const modelUrl = isSnowy ? TREE_MODELS.snowy : TREE_MODELS.spruce;
+  const modelUrl = isSnowy ? TREE_MODELS.snowy : TREE_MODELS.pine;
   const { scene } = useGLTF(modelUrl);
   const downRef = useRef<{ x: number; y: number } | null>(null);
 
-  const normalizedScene = useMemo(() => {
+  const glowTexture = useMemo(() => createGlowSpriteTexture(), []);
+  useEffect(() => () => glowTexture.dispose(), [glowTexture]);
+
+  // Normalize wide, full Christmas tree proportions
+  const { normalizedScene, bulbPoints, wireGeo } = useMemo(() => {
     const clone = scene.clone(true);
     const box = new THREE.Box3().setFromObject(clone);
     const size = new THREE.Vector3();
@@ -91,11 +161,12 @@ function RealisticGLBTree({
     box.getSize(size);
     box.getCenter(center);
 
-    const targetHeight = 3.65;
+    const targetHeight = 3.72;
     const s = targetHeight / Math.max(0.01, size.y);
-    clone.scale.setScalar(s);
-    // Sit cleanly on top of the planter/floor
-    clone.position.set(-center.x * s, -box.min.y * s + 0.12, -center.z * s);
+    // Slightly fuller/wider X & Z so it looks like a lush classic Christmas tree
+    const sx = s * 1.14;
+    clone.scale.set(sx, s, sx);
+    clone.position.set(-center.x * sx, -box.min.y * s + 0.14, -center.z * sx);
 
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
@@ -104,12 +175,111 @@ function RealisticGLBTree({
         mesh.receiveShadow = true;
       }
     });
-    return clone;
-  }, [scene]);
+    clone.updateMatrixWorld(true);
+
+    // Raycast inward onto the ACTUAL GLB tree mesh so fairy lights hug every branch tightly!
+    const raycaster = new THREE.Raycaster();
+    const hitPts: { pos: [number, number, number]; color: string }[] = [];
+    const wirePts: THREE.Vector3[] = [];
+    const totalBulbs = 88;
+    const turns = 6.5;
+
+    for (let i = 0; i < totalBulbs; i++) {
+      const t = i / (totalBulbs - 1);
+      const y = 0.68 + t * 2.88;
+      const angle = t * turns * Math.PI * 2;
+      const dirIn = new THREE.Vector3(-Math.cos(angle), 0, -Math.sin(angle)).normalize();
+      const origin = new THREE.Vector3(Math.cos(angle) * 3.2, y, Math.sin(angle) * 3.2);
+      raycaster.set(origin, dirIn);
+      const hits = raycaster.intersectObject(clone, true);
+
+      let pt: THREE.Vector3;
+      if (hits.length > 0) {
+        // Place bulb flush on the actual outer pine needle surface (+1.5cm)
+        pt = hits[0].point.clone().addScaledVector(dirIn, -0.015);
+      } else {
+        const fallbackR = (1 - t) * 1.15 + 0.08;
+        pt = new THREE.Vector3(Math.cos(angle) * fallbackR, y, Math.sin(angle) * fallbackR);
+      }
+
+      wirePts.push(pt);
+      hitPts.push({
+        pos: [pt.x, pt.y, pt.z],
+        color: theme.lightColors[i % theme.lightColors.length],
+      });
+    }
+
+    const curve = new THREE.CatmullRomCurve3(wirePts);
+    const tube = new THREE.TubeGeometry(curve, 160, 0.007, 5, false);
+
+    return { normalizedScene: clone, bulbPoints: hitPts, wireGeo: tube };
+  }, [scene, theme.lightColors]);
+
+  useEffect(() => () => wireGeo.dispose(), [wireGeo]);
+
+  // Animate vivid twinkling on both bulb spheres and additive glow sprites
+  const bulbMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const spriteRefs = useRef<(THREE.Sprite | null)[]>([]);
+
+  useFrame(({ clock }) => {
+    const time = clock.getElapsedTime();
+    for (let idx = 0; idx < bulbPoints.length; idx++) {
+      const mat = bulbMatRefs.current[idx];
+      const spr = spriteRefs.current[idx];
+      let energy = 1;
+      if (lightsMode === 'off') {
+        energy = 0;
+      } else if (lightsMode === 'steady') {
+        energy = 0.92 + 0.08 * Math.sin(time * 2 + idx);
+      } else if (lightsMode === 'twinkle') {
+        const wave = 0.5 + 0.5 * Math.sin(time * 4.4 + idx * 1.9);
+        energy = 0.12 + 0.88 * Math.pow(wave, 1.8);
+      } else {
+        // wave
+        const wave = 0.5 + 0.5 * Math.sin(time * 4.8 - idx * 0.34);
+        energy = 0.08 + 0.92 * Math.pow(wave, 1.6);
+      }
+
+      if (mat) {
+        mat.opacity = lightsMode === 'off' ? 0.2 : 0.45 + 0.55 * energy;
+      }
+      if (spr) {
+        spr.visible = lightsMode !== 'off';
+        const s = 0.09 + energy * 0.19;
+        spr.scale.set(s, s, 1);
+        (spr.material as THREE.SpriteMaterial).opacity = energy * 0.95;
+      }
+    }
+  });
+
+  const computeFlushSurfacePoint = (
+    pt: THREE.Vector3
+  ): { pos: [number, number, number]; normal: [number, number, number] } => {
+    const y = Math.max(0.55, Math.min(3.62, pt.y));
+    const radial = new THREE.Vector3(pt.x, 0, pt.z);
+    if (radial.lengthSq() < 0.0001) radial.set(0, 0, 1);
+    radial.normalize();
+    // Flush directly against the needles (+0.008) so ornament NEVER floats!
+    return {
+      pos: [
+        Number((pt.x + radial.x * 0.008).toFixed(3)),
+        Number(y.toFixed(3)),
+        Number((pt.z + radial.z * 0.008).toFixed(3)),
+      ],
+      normal: [Number(radial.x.toFixed(3)), 0, Number(radial.z.toFixed(3))],
+    };
+  };
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (!placementMode) return;
     downRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!isDraggingOrnament) return;
+    e.stopPropagation();
+    const { pos, normal } = computeFlushSurfacePoint(e.point);
+    onDragMoveOnTree(pos, normal);
   };
 
   const handlePointerUp = (e: ThreeEvent<PointerEvent>) => {
@@ -117,28 +287,11 @@ function RealisticGLBTree({
     const dx = e.clientX - downRef.current.x;
     const dy = e.clientY - downRef.current.y;
     downRef.current = null;
-    // Ignore camera orbit drags
     if (Math.hypot(dx, dy) > 10) return;
 
     e.stopPropagation();
-    const pt = e.point;
-    const y = Math.max(0.55, Math.min(3.52, pt.y));
-    const radial = new THREE.Vector3(pt.x, 0, pt.z);
-    if (radial.lengthSq() < 0.0001) radial.set(0, 0, 1);
-    radial.normalize();
-
-    // Push slightly outward along radial vector so ornament hangs naturally outside needles
-    const outPos: [number, number, number] = [
-      Number((pt.x + radial.x * 0.06).toFixed(3)),
-      Number(y.toFixed(3)),
-      Number((pt.z + radial.z * 0.06).toFixed(3)),
-    ];
-    const outNorm: [number, number, number] = [
-      Number(radial.x.toFixed(3)),
-      0,
-      Number(radial.z.toFixed(3)),
-    ];
-    onPlaceAtPoint(outPos, outNorm);
+    const { pos, normal } = computeFlushSurfacePoint(e.point);
+    onPlaceAtPoint(pos, normal);
   };
 
   return (
@@ -146,110 +299,67 @@ function RealisticGLBTree({
       <primitive
         object={normalizedScene}
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
       />
 
-      {/* Woven planter base */}
-      <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.38, 0.3, 0.36, 24]} />
-        <meshStandardMaterial color="#382419" roughness={0.82} metalness={0.08} />
-      </mesh>
-      <mesh position={[0, 0.36, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.38, 0.02, 10, 32]} />
-        <meshStandardMaterial color="#D8BE86" roughness={0.35} metalness={0.75} />
+      {/* Tightly raytraced fairy light wire */}
+      <mesh geometry={wireGeo}>
+        <meshStandardMaterial color="#18241d" roughness={0.9} />
       </mesh>
 
-      {/* Cozy circular tree skirt */}
+      {/* Vivid twinkling fairy light bulbs + additive glow sprites */}
+      {bulbPoints.map((b, idx) => (
+        <group key={idx} position={b.pos}>
+          <mesh>
+            <sphereGeometry args={[0.022, 8, 8]} />
+            <meshBasicMaterial
+              ref={(el) => {
+                bulbMatRefs.current[idx] = el;
+              }}
+              color={b.color}
+              transparent
+              opacity={1}
+              toneMapped={false}
+            />
+          </mesh>
+          <sprite
+            ref={(el) => {
+              spriteRefs.current[idx] = el;
+            }}
+            scale={[0.2, 0.2, 1]}
+          >
+            <spriteMaterial
+              map={glowTexture}
+              color={b.color}
+              transparent
+              opacity={0.85}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </sprite>
+        </group>
+      ))}
+
+      {/* Planter pot & cozy tree skirt */}
+      <mesh position={[0, 0.19, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.42, 0.32, 0.38, 24]} />
+        <meshStandardMaterial color="#3c261a" roughness={0.82} metalness={0.08} />
+      </mesh>
+      <mesh position={[0, 0.38, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.42, 0.022, 10, 32]} />
+        <meshStandardMaterial color="#DFBE74" roughness={0.32} metalness={0.78} />
+      </mesh>
+
       <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[1.65, 48]} />
+        <circleGeometry args={[1.82, 48]} />
         <meshStandardMaterial color={theme.rugColor} roughness={0.92} />
       </mesh>
-      <mesh position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.59, 1.65, 48]} />
+      <mesh position={[0, 0.017, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1.75, 1.82, 48]} />
         <meshStandardMaterial color={theme.garlandColor} roughness={0.55} metalness={0.28} />
       </mesh>
-
-      {/* Studio floor */}
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[10, 48]} />
-        <meshStandardMaterial color={theme.floorColor} roughness={0.96} />
-      </mesh>
-    </group>
-  );
-}
-
-// ---------------- SPIRAL FAIRY LIGHTS ----------------
-
-function SpiralFairyLights({
-  theme,
-  lightsMode,
-}: {
-  theme: ThemeConfig;
-  lightsMode: LightsMode;
-}) {
-  const isSnowy = theme.frostAmount >= 0.4;
-  const bulbRefs = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
-
-  const { wireGeo, bulbPositions } = useMemo(() => {
-    const turns = 6.0;
-    const pts: THREE.Vector3[] = [];
-    const steps = 140;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const y = 0.7 + t * 2.78;
-      const angle = t * turns * Math.PI * 2;
-      const droop = Math.sin(t * turns * 6 * Math.PI) * 0.03;
-      const r = getEnvelopeRadiusAtY(y, isSnowy);
-      pts.push(new THREE.Vector3(Math.cos(angle) * r, y + droop, Math.sin(angle) * r));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const geo = new THREE.TubeGeometry(curve, 128, 0.009, 5, false);
-
-    const bulbs: { pos: [number, number, number]; color: string }[] = [];
-    const count = 76;
-    for (let i = 0; i < count; i++) {
-      const pt = curve.getPointAt(i / (count - 1));
-      bulbs.push({
-        pos: [pt.x * 1.015, pt.y, pt.z * 1.015],
-        color: theme.lightColors[i % theme.lightColors.length],
-      });
-    }
-    return { wireGeo: geo, bulbPositions: bulbs };
-  }, [theme.lightColors, isSnowy]);
-
-  useEffect(() => () => wireGeo.dispose(), [wireGeo]);
-
-  useFrame(({ clock }) => {
-    const time = clock.getElapsedTime();
-    bulbRefs.current.forEach((mat, idx) => {
-      if (!mat) return;
-      if (lightsMode === 'off') mat.emissiveIntensity = 0.04;
-      else if (lightsMode === 'steady') mat.emissiveIntensity = 1.75;
-      else if (lightsMode === 'twinkle')
-        mat.emissiveIntensity = 0.45 + 1.55 * (0.5 + 0.5 * Math.sin(time * 3.0 + idx * 1.37));
-      else mat.emissiveIntensity = 0.3 + 1.8 * (0.5 + 0.5 * Math.sin(time * 3.8 - idx * 0.25));
-    });
-  });
-
-  return (
-    <group>
-      <mesh geometry={wireGeo}>
-        <meshStandardMaterial color="#1f2d25" roughness={0.85} />
-      </mesh>
-      {bulbPositions.map((b, idx) => (
-        <mesh key={idx} position={b.pos}>
-          <sphereGeometry args={[0.025, 8, 8]} />
-          <meshStandardMaterial
-            ref={(el) => {
-              bulbRefs.current[idx] = el;
-            }}
-            color={b.color}
-            emissive={b.color}
-            emissiveIntensity={lightsMode === 'off' ? 0.04 : 1.5}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
     </group>
   );
 }
@@ -258,17 +368,13 @@ function SpiralFairyLights({
 
 function TreeTopper3D({ type, enabled }: { type: TopperType; enabled: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
-
   const starGeo = useMemo(() => {
     const shape = new THREE.Shape();
-    const spikes = 5;
-    for (let i = 0; i < spikes * 2; i++) {
-      const r = i % 2 === 0 ? 0.23 : 0.095;
-      const a = (i / (spikes * 2)) * Math.PI * 2 + Math.PI / 2;
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      if (i === 0) shape.moveTo(x, y);
-      else shape.lineTo(x, y);
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 0.24 : 0.1;
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
     shape.closePath();
     return new THREE.ExtrudeGeometry(shape, {
@@ -281,35 +387,34 @@ function TreeTopper3D({ type, enabled }: { type: TopperType; enabled: boolean })
   }, []);
 
   useEffect(() => () => starGeo.dispose(), [starGeo]);
-
   useFrame(({ clock }) => {
-    if (groupRef.current) groupRef.current.rotation.y = clock.getElapsedTime() * 0.4;
+    if (groupRef.current) groupRef.current.rotation.y = clock.getElapsedTime() * 0.45;
   });
 
   if (!enabled) return null;
 
   return (
-    <group ref={groupRef} position={[0, 3.86, 0]}>
-      <pointLight color="#FFE6A8" intensity={2.4} distance={3.8} />
+    <group ref={groupRef} position={[0, 3.92, 0]}>
+      <pointLight color="#FFE6A8" intensity={2.6} distance={4.2} />
       {(type === 'gold_star' || type === 'nordic_star') && (
         <mesh geometry={starGeo} position={[0, 0, -0.028]}>
           <meshPhysicalMaterial
             color={type === 'nordic_star' ? '#CFA172' : '#F4D27C'}
             emissive={type === 'nordic_star' ? '#D49A55' : '#E8B84B'}
-            emissiveIntensity={0.7}
+            emissiveIntensity={0.85}
             metalness={type === 'nordic_star' ? 0.2 : 0.88}
-            roughness={type === 'nordic_star' ? 0.58 : 0.16}
-            clearcoat={0.6}
+            roughness={type === 'nordic_star' ? 0.58 : 0.15}
+            clearcoat={0.7}
           />
         </mesh>
       )}
       {type === 'ice_crystal' && (
         <mesh>
-          <octahedronGeometry args={[0.2, 0]} />
+          <octahedronGeometry args={[0.21, 0]} />
           <meshPhysicalMaterial
             color="#D8F3FF"
             emissive="#7CC8F8"
-            emissiveIntensity={0.85}
+            emissiveIntensity={0.95}
             roughness={0.08}
             metalness={0.25}
             clearcoat={1}
@@ -338,7 +443,7 @@ function TreeTopper3D({ type, enabled }: { type: TopperType; enabled: boolean })
           <meshPhysicalMaterial
             color="#F5D376"
             emissive="#E8B948"
-            emissiveIntensity={0.9}
+            emissiveIntensity={0.95}
             metalness={0.88}
             roughness={0.14}
             clearcoat={0.8}
@@ -349,7 +454,197 @@ function TreeTopper3D({ type, enabled }: { type: TopperType; enabled: boolean })
   );
 }
 
-// ---------------- REALISTIC GLB ORNAMENT INSTANCE ----------------
+// ---------------- VIVID 3D POLAROID PHOTO ORNAMENT ----------------
+
+function PhotoFrameMesh({
+  photoData,
+  placedByName,
+  accentColor,
+}: {
+  photoData?: string;
+  placedByName: string;
+  accentColor: string;
+}) {
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+
+  useEffect(() => {
+    if (!photoData) {
+      setTexture(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    let active = true;
+    img.onload = () => {
+      if (!active) return;
+      const tex = new THREE.Texture(img);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      setTexture(tex);
+    };
+    img.src = photoData;
+    return () => {
+      active = false;
+    };
+  }, [photoData]);
+
+  useEffect(() => () => texture?.dispose(), [texture]);
+
+  // Crisp caption canvas strip at bottom of Polaroid
+  const captionTex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#FAF6EE';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#4B4B4B';
+    ctx.font = '700 22px Nunito, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(placedByName.slice(0, 16), 128, 32);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, [placedByName]);
+
+  useEffect(() => () => captionTex.dispose(), [captionTex]);
+
+  return (
+    <group>
+      {/* Hanging golden clip */}
+      <mesh position={[0, 0.165, 0]}>
+        <torusGeometry args={[0.024, 0.005, 8, 16]} />
+        <meshStandardMaterial color={accentColor} metalness={0.9} roughness={0.2} />
+      </mesh>
+      {/* Polaroid white body (bright unlit feel so it pops on tree) */}
+      <mesh castShadow>
+        <boxGeometry args={[0.25, 0.31, 0.016]} />
+        <meshBasicMaterial color="#FAF6EE" />
+      </mesh>
+      {/* Vivid photo face using meshBasicMaterial so it's NEVER dark/black! */}
+      <mesh position={[0, 0.028, 0.01]}>
+        <planeGeometry args={[0.21, 0.21]} />
+        {texture ? (
+          <meshBasicMaterial map={texture} toneMapped={false} />
+        ) : (
+          <meshBasicMaterial color="#D9E8E0" />
+        )}
+      </mesh>
+      {/* Bottom Polaroid caption strip */}
+      <mesh position={[0, -0.112, 0.01]}>
+        <planeGeometry args={[0.21, 0.05]} />
+        <meshBasicMaterial map={captionTex} />
+      </mesh>
+    </group>
+  );
+}
+
+// ---------------- LIVE WRITTEN 3D CHRISTMAS LETTER ORNAMENT ----------------
+
+function WishLetterMesh({
+  wish,
+  placedByName,
+  accentColor,
+}: {
+  wish?: string;
+  placedByName: string;
+  accentColor: string;
+}) {
+  const letterTex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 320;
+    const ctx = c.getContext('2d')!;
+
+    // Warm cream parchment paper
+    ctx.fillStyle = '#FDF6E7';
+    ctx.fillRect(0, 0, 256, 320);
+
+    // Subtle festive border
+    ctx.strokeStyle = '#D9B978';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, 232, 296);
+
+    // Header
+    ctx.fillStyle = '#B82534';
+    ctx.font = '700 20px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Surat Natal', 128, 48);
+
+    // Divider line
+    ctx.strokeStyle = 'rgba(184, 37, 52, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(46, 62);
+    ctx.lineTo(210, 62);
+    ctx.stroke();
+
+    // Actual user message wrapped nicely
+    const text = wish?.trim() || 'Ketuk untuk membuka surat ini...';
+    ctx.fillStyle = '#3B3028';
+    ctx.font = 'italic 20px Georgia, serif';
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let line = '';
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (ctx.measureText(test).width > 195 && line) {
+        lines.push(line);
+        line = w;
+      } else {
+        line = test;
+      }
+      if (lines.length >= 5) break;
+    }
+    if (line && lines.length < 5) lines.push(line);
+
+    lines.forEach((l, idx) => {
+      ctx.fillText(l, 128, 102 + idx * 30);
+    });
+
+    // Red wax seal + sender signature
+    ctx.fillStyle = '#B82534';
+    ctx.beginPath();
+    ctx.arc(128, 256, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F7DF9C';
+    ctx.font = '700 16px sans-serif';
+    ctx.fillText('★', 128, 262);
+
+    ctx.fillStyle = '#7A6855';
+    ctx.font = '700 15px Nunito, sans-serif';
+    ctx.fillText(`— ${placedByName.slice(0, 14)}`, 128, 294);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, [wish, placedByName]);
+
+  useEffect(() => () => letterTex.dispose(), [letterTex]);
+
+  return (
+    <group>
+      {/* Hanging golden loop */}
+      <mesh position={[0, 0.145, 0]}>
+        <torusGeometry args={[0.022, 0.005, 8, 16]} />
+        <meshStandardMaterial color={accentColor} metalness={0.85} roughness={0.22} />
+      </mesh>
+      {/* Thick cream letter card */}
+      <mesh castShadow>
+        <boxGeometry args={[0.21, 0.26, 0.014]} />
+        <meshBasicMaterial color="#F7EBD5" />
+      </mesh>
+      {/* Front readable parchment texture */}
+      <mesh position={[0, 0, 0.009]}>
+        <planeGeometry args={[0.2, 0.25]} />
+        <meshBasicMaterial map={letterTex} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+// ---------------- GLB ORNAMENT INSTANCE ----------------
 
 function GLBOrnamentModel({ url, targetSize }: { url: string; targetSize: number }) {
   const { scene } = useGLTF(url);
@@ -365,9 +660,7 @@ function GLBOrnamentModel({ url, targetSize }: { url: string; targetSize: number
     c.scale.setScalar(s);
     c.position.set(-center.x * s, -center.y * s, -center.z * s);
     c.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        child.castShadow = true;
-      }
+      if ((child as THREE.Mesh).isMesh) child.castShadow = true;
     });
     return c;
   }, [scene, targetSize]);
@@ -375,80 +668,51 @@ function GLBOrnamentModel({ url, targetSize }: { url: string; targetSize: number
   return <primitive object={cloned} />;
 }
 
-// ---------------- POLAROID PHOTO ORNAMENT ----------------
-
-function PhotoFrameMesh({ photoData, accentColor }: { photoData?: string; accentColor: string }) {
-  const [texture, setTexture] = useState<THREE.Texture | null>(null);
-
-  useEffect(() => {
-    if (!photoData) {
-      setTexture(null);
-      return;
-    }
-    const loader = new THREE.TextureLoader();
-    let active = true;
-    loader.load(photoData, (tex) => {
-      if (!active) {
-        tex.dispose();
-        return;
-      }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      setTexture(tex);
-    });
-    return () => {
-      active = false;
-    };
-  }, [photoData]);
-
-  useEffect(() => () => texture?.dispose(), [texture]);
-
-  return (
-    <group>
-      <mesh castShadow>
-        <boxGeometry args={[0.22, 0.27, 0.016]} />
-        <meshStandardMaterial color="#FAF6EE" roughness={0.62} />
-      </mesh>
-      <mesh position={[0, 0.02, 0.01]}>
-        <planeGeometry args={[0.18, 0.18]} />
-        {texture ? (
-          <meshStandardMaterial map={texture} roughness={0.42} />
-        ) : (
-          <meshStandardMaterial color="#234B3E" roughness={0.5} />
-        )}
-      </mesh>
-      <mesh position={[0, 0.145, 0]}>
-        <cylinderGeometry args={[0.016, 0.016, 0.032, 10]} />
-        <meshStandardMaterial color={accentColor} metalness={0.85} roughness={0.2} />
-      </mesh>
-    </group>
-  );
-}
-
-// ---------------- INDIVIDUAL 3D ORNAMENT ----------------
+// ---------------- INDIVIDUAL 3D ORNAMENT (WITH HOLD-AND-DRAG!) ----------------
 
 function OrnamentMesh3D({
   ornament,
+  livePos,
+  liveNormal,
   isSelected,
+  isBeingDragged,
   partnerHolder,
+  readOnly,
   onSelect,
+  onStartHoldDrag,
 }: {
   ornament: PlacedOrnament;
+  livePos?: [number, number, number];
+  liveNormal?: [number, number, number];
   isSelected: boolean;
+  isBeingDragged: boolean;
   partnerHolder?: PresenceEntry;
+  readOnly: boolean;
   onSelect: () => void;
+  onStartHoldDrag: () => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const didHoldDragRef = useRef(false);
+
+  const pos = livePos || ornament.pos;
+  const normal = liveNormal || ornament.normal;
   const accent = ornament.accentColor || '#DFBE74';
   const glbSpec = ORNAMENT_GLB[ornament.kind];
 
-  const rotY = useMemo(
-    () => Math.atan2(ornament.normal[0], ornament.normal[2]),
-    [ornament.normal]
-  );
+  const rotY = useMemo(() => Math.atan2(normal[0], normal[2]), [normal]);
+
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+    };
+  }, []);
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
-    if (isSelected) {
+    if (isBeingDragged) {
+      groupRef.current.scale.setScalar(ornament.scale * 1.15);
+    } else if (isSelected) {
       const pulse = 1 + Math.sin(clock.getElapsedTime() * 4.5) * 0.05;
       groupRef.current.scale.setScalar(ornament.scale * pulse);
     } else {
@@ -456,36 +720,70 @@ function OrnamentMesh3D({
     }
   });
 
+  const clearHold = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
   return (
     <group
       ref={groupRef}
-      position={ornament.pos}
+      position={pos}
       rotation={[0, rotY, 0]}
       scale={ornament.scale}
-      onClick={(e) => {
+      onPointerDown={(e) => {
         e.stopPropagation();
-        onSelect();
+        didHoldDragRef.current = false;
+        if (readOnly) return;
+        clearHold();
+        holdTimerRef.current = window.setTimeout(() => {
+          didHoldDragRef.current = true;
+          triggerHaptic(22);
+          onStartHoldDrag();
+        }, 230);
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        clearHold();
+        if (!didHoldDragRef.current) {
+          onSelect();
+        }
+        didHoldDragRef.current = false;
+      }}
+      onPointerOut={() => {
+        // Cancel hold if finger slips off before 230ms
+        clearHold();
       }}
     >
-      {(isSelected || partnerHolder) && (
+      {/* Subtle golden ring when selected or actively dragged */}
+      {(isSelected || isBeingDragged || partnerHolder) && (
         <mesh position={[0, 0, 0.03]}>
-          <ringGeometry args={[0.14, 0.16, 28]} />
+          <ringGeometry args={[0.145, 0.17, 28]} />
           <meshBasicMaterial
-            color={partnerHolder ? partnerHolder.color : '#F5F2EB'}
+            color={isBeingDragged ? '#58CC02' : partnerHolder ? partnerHolder.color : '#FFFFFF'}
             side={THREE.DoubleSide}
           />
         </mesh>
       )}
 
       {partnerHolder && (
-        <Html position={[0, 0.22, 0]} center distanceFactor={6}>
+        <Html position={[0, 0.24, 0]} center distanceFactor={6}>
           <div className="partner-3d-badge" style={{ borderColor: partnerHolder.color }}>
             {partnerHolder.name}
           </div>
         </Html>
       )}
 
-      {/* Use realistic CC0 GLB model when available */}
+      {/* Hanging hook wire for standard ornaments */}
+      {ornament.kind !== 'photo_frame' && ornament.kind !== 'wish_tag' && (
+        <mesh position={[0, 0.115, 0]}>
+          <torusGeometry args={[0.02, 0.004, 8, 14]} />
+          <meshStandardMaterial color="#DFBE74" metalness={0.9} roughness={0.2} />
+        </mesh>
+      )}
+
       {glbSpec ? (
         <Suspense
           fallback={
@@ -512,10 +810,6 @@ function OrnamentMesh3D({
           <mesh position={[0, 0.094, 0]}>
             <cylinderGeometry args={[0.022, 0.028, 0.03, 14]} />
             <meshStandardMaterial color={accent} metalness={0.9} roughness={0.18} />
-          </mesh>
-          <mesh position={[0, 0.118, 0]}>
-            <torusGeometry args={[0.016, 0.004, 8, 16]} />
-            <meshStandardMaterial color={accent} metalness={0.9} roughness={0.2} />
           </mesh>
         </group>
       ) : ornament.kind === 'bow' ? (
@@ -580,14 +874,6 @@ function OrnamentMesh3D({
             <boxGeometry args={[0.028, 0.062, 0.022]} />
             <meshStandardMaterial color={ornament.color} roughness={0.82} />
           </mesh>
-          <mesh position={[0, 0.006, 0.015]}>
-            <sphereGeometry args={[0.009, 8, 8]} />
-            <meshStandardMaterial color={accent} />
-          </mesh>
-          <mesh position={[0, -0.024, 0.015]}>
-            <sphereGeometry args={[0.009, 8, 8]} />
-            <meshStandardMaterial color={accent} />
-          </mesh>
         </group>
       ) : ornament.kind === 'pinecone' ? (
         <group>
@@ -616,32 +902,24 @@ function OrnamentMesh3D({
           <meshPhysicalMaterial
             color={ornament.color}
             emissive={ornament.color}
-            emissiveIntensity={0.4}
+            emissiveIntensity={0.45}
             metalness={0.85}
             roughness={0.18}
             clearcoat={0.7}
           />
         </mesh>
       ) : ornament.kind === 'wish_tag' ? (
-        <group>
-          <mesh castShadow>
-            <boxGeometry args={[0.14, 0.18, 0.012]} />
-            <meshStandardMaterial color={ornament.color} roughness={0.72} />
-          </mesh>
-          <mesh position={[0, -0.025, 0.009]}>
-            <cylinderGeometry args={[0.024, 0.024, 0.007, 16]} />
-            <meshStandardMaterial color={accent} metalness={0.72} roughness={0.24} />
-          </mesh>
-        </group>
+        <WishLetterMesh
+          wish={ornament.wish}
+          placedByName={ornament.placedByName}
+          accentColor={accent}
+        />
       ) : (
-        <PhotoFrameMesh photoData={ornament.photoData} accentColor={accent} />
-      )}
-
-      {ornament.wish && ornament.kind !== 'wish_tag' && (
-        <mesh position={[0.08, 0.08, 0.05]}>
-          <sphereGeometry args={[0.02, 8, 8]} />
-          <meshStandardMaterial color="#FFE699" emissive="#FFD56B" emissiveIntensity={1.4} />
-        </mesh>
+        <PhotoFrameMesh
+          photoData={ornament.photoData}
+          placedByName={ornament.placedByName}
+          accentColor={accent}
+        />
       )}
     </group>
   );
@@ -688,7 +966,7 @@ function RealisticGiftBox3D({
       {isSelected && (
         <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.17, 0.195, 28]} />
-          <meshBasicMaterial color="#F5F2EB" side={THREE.DoubleSide} />
+          <meshBasicMaterial color="#FFFFFF" side={THREE.DoubleSide} />
         </mesh>
       )}
     </group>
@@ -699,16 +977,15 @@ function RealisticGiftBox3D({
 
 function Snowfall3D({ enabled }: { enabled: boolean }) {
   const pointsRef = useRef<THREE.Points>(null);
-
   const { positions, speeds } = useMemo(() => {
     const count = 160;
     const pos = new Float32Array(count * 3);
     const spd = new Float32Array(count);
     const rand = mulberry32(9911);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (rand() - 0.5) * 8;
-      pos[i * 3 + 1] = rand() * 5.5;
-      pos[i * 3 + 2] = (rand() - 0.5) * 8;
+      pos[i * 3] = (rand() - 0.5) * 9;
+      pos[i * 3 + 1] = rand() * 5.8;
+      pos[i * 3 + 2] = (rand() - 0.5) * 9;
       spd[i] = 0.25 + rand() * 0.42;
     }
     return { positions: pos, speeds: spd };
@@ -720,7 +997,7 @@ function Snowfall3D({ enabled }: { enabled: boolean }) {
     for (let i = 0; i < speeds.length; i++) {
       arr[i * 3 + 1] -= speeds[i] * delta;
       arr[i * 3] += Math.sin(arr[i * 3 + 1] * 1.4 + i) * 0.07 * delta;
-      if (arr[i * 3 + 1] < 0.05) arr[i * 3 + 1] = 5.4;
+      if (arr[i * 3 + 1] < 0.05) arr[i * 3 + 1] = 5.6;
     }
     pointsRef.current.geometry.attributes.position.needsUpdate = true;
   });
@@ -744,6 +1021,39 @@ function Snowfall3D({ enabled }: { enabled: boolean }) {
   );
 }
 
+// Full X, Y, Z Camera Controller (Orbit + Pan Up/Down/Left/Right + Pinch Zoom) with gentle bounds
+function FreeXYZOrbitControls({ enabled }: { enabled: boolean }) {
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+
+  useFrame(() => {
+    const ctrl = controlsRef.current;
+    if (!ctrl) return;
+    // Clamp pan target smoothly so the tree always stays comfortably reachable
+    ctrl.target.x = THREE.MathUtils.clamp(ctrl.target.x, -1.6, 1.6);
+    ctrl.target.y = THREE.MathUtils.clamp(ctrl.target.y, 0.45, 3.65);
+    ctrl.target.z = THREE.MathUtils.clamp(ctrl.target.z, -1.6, 1.6);
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      enabled={enabled}
+      target={[0, 1.95, 0]}
+      enablePan
+      screenSpacePanning
+      panSpeed={0.9}
+      enableDamping
+      dampingFactor={0.075}
+      rotateSpeed={0.78}
+      zoomSpeed={0.9}
+      minDistance={1.35}
+      maxDistance={7.8}
+      minPolarAngle={Math.PI * 0.08}
+      maxPolarAngle={Math.PI * 0.62}
+    />
+  );
+}
+
 function CanvasCaptureBinder({
   canvasRef,
 }: {
@@ -756,8 +1066,11 @@ function CanvasCaptureBinder({
   return null;
 }
 
+// ---------------- EXPORTED 3D SCENE ----------------
+
 export const TreeScene3D: React.FC<TreeScene3DProps> = ({
   theme,
+  panoramaId,
   ornaments,
   gifts,
   lightsMode,
@@ -770,10 +1083,44 @@ export const TreeScene3D: React.FC<TreeScene3DProps> = ({
   currentUserId,
   readOnly = false,
   onPlaceAtPoint,
+  onMoveOrnament,
   onSelectOrnament,
   onSelectGift,
+  onDragStateChange,
   canvasRef,
 }) => {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [liveDrag, setLiveDrag] = useState<{
+    pos: [number, number, number];
+    normal: [number, number, number];
+  } | null>(null);
+
+  const liveDragRef = useRef(liveDrag);
+  liveDragRef.current = liveDrag;
+
+  // Finish hold-and-drag cleanly on window pointerup
+  useEffect(() => {
+    if (!draggingId) return;
+    onDragStateChange?.(true);
+
+    const finishDrag = () => {
+      const current = liveDragRef.current;
+      if (current) {
+        onMoveOrnament(draggingId, current.pos, current.normal);
+      }
+      setDraggingId(null);
+      setLiveDrag(null);
+      onDragStateChange?.(false);
+    };
+
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    return () => {
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+    };
+  }, [draggingId, onMoveOrnament, onDragStateChange]);
+
   return (
     <div
       className="tree-canvas-wrap"
@@ -784,55 +1131,62 @@ export const TreeScene3D: React.FC<TreeScene3DProps> = ({
       <Canvas
         shadows="percentage"
         dpr={[1, 1.5]}
-        camera={{ position: [0, 2.35, 5.1], fov: 44, near: 0.1, far: 40 }}
+        camera={{ position: [0, 2.35, 5.2], fov: 44, near: 0.1, far: 60 }}
         gl={{ preserveDrawingBuffer: true, antialias: true, powerPreference: 'high-performance' }}
         onPointerMissed={() => {
-          onSelectOrnament(null);
-          onSelectGift(null);
+          if (!draggingId) {
+            onSelectOrnament(null);
+            onSelectGift(null);
+          }
         }}
       >
         <CanvasCaptureBinder canvasRef={canvasRef} />
-        <fog attach="fog" args={[theme.fogColor, 7, 17]} />
 
-        {/* Studio holiday lighting (100% local, zero external HDR fetch) */}
+        {/* 360° Panoramic Environment Dome */}
+        <PanoramaDome panoramaId={panoramaId} />
+
+        {/* Rich warm holiday lighting */}
         <ambientLight intensity={theme.ambientIntensity * 0.95} />
-        <hemisphereLight args={['#FFF6E4', theme.floorColor, 0.85]} />
+        <hemisphereLight args={['#FFF6E4', theme.floorColor, 0.9]} />
         <directionalLight
           position={[3.5, 6.5, 4.5]}
-          intensity={1.65}
+          intensity={1.7}
           color="#FFF3D9"
           castShadow
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
         />
-        <directionalLight position={[-4, 4, -3]} intensity={0.7} color={theme.lightColors[0]} />
-        <pointLight position={[0, 2.3, 2.9]} intensity={0.9} color="#FFE9B8" distance={7} />
-        <pointLight position={[-3, 2.5, -2.5]} intensity={0.75} color={theme.lightColors[0]} />
+        <directionalLight position={[-4, 4, -3]} intensity={0.75} color={theme.lightColors[0]} />
+        <pointLight position={[0, 2.3, 3.0]} intensity={0.95} color="#FFE9B8" distance={7.5} />
+        <pointLight position={[-3, 2.5, -2.5]} intensity={0.8} color={theme.lightColors[0]} />
 
         <Sparkles
-          count={32}
-          scale={[4.5, 4.2, 4.5]}
+          count={30}
+          scale={[4.8, 4.2, 4.8]}
           position={[0, 2.1, 0]}
           size={1.4}
           speed={0.22}
           color={theme.lightColors[0]}
-          opacity={0.48}
+          opacity={0.45}
         />
 
-        {/* Realistic CC0 GLB Christmas Tree */}
+        {/* Wide Realistic Pine Tree + Raytraced Tree-Hugging Twinkling Fairy Lights */}
         <Suspense fallback={null}>
-          <RealisticGLBTree
+          <RealisticTreeAndLights
             theme={theme}
+            lightsMode={lightsMode}
             placementMode={!readOnly && placementMode}
+            isDraggingOrnament={Boolean(draggingId)}
             onPlaceAtPoint={onPlaceAtPoint}
+            onDragMoveOnTree={(pos, normal) => setLiveDrag({ pos, normal })}
           />
         </Suspense>
 
-        <SpiralFairyLights theme={theme} lightsMode={lightsMode} />
         <TreeTopper3D type={theme.topperType} enabled={topperEnabled} />
 
-        {/* Placed 3D ornaments */}
+        {/* Placed 3D Ornaments (with hold-to-drag directly on branches!) */}
         {ornaments.map((orn) => {
+          const isBeingDragged = draggingId === orn.id;
           const holder = presence.find(
             (p) => p.uid !== currentUserId && p.selectedOrnamentId === orn.id
           );
@@ -840,17 +1194,26 @@ export const TreeScene3D: React.FC<TreeScene3DProps> = ({
             <OrnamentMesh3D
               key={orn.id}
               ornament={orn}
+              livePos={isBeingDragged && liveDrag ? liveDrag.pos : undefined}
+              liveNormal={isBeingDragged && liveDrag ? liveDrag.normal : undefined}
               isSelected={selectedOrnamentId === orn.id}
+              isBeingDragged={isBeingDragged}
               partnerHolder={holder}
+              readOnly={readOnly}
               onSelect={() => {
                 onSelectGift(null);
+                onSelectOrnament(orn.id);
+              }}
+              onStartHoldDrag={() => {
+                setDraggingId(orn.id);
+                setLiveDrag({ pos: orn.pos, normal: orn.normal });
                 onSelectOrnament(orn.id);
               }}
             />
           );
         })}
 
-        {/* Placed realistic CC0 GLB gift boxes */}
+        {/* Realistic CC0 GLB Gift Boxes */}
         <Suspense fallback={null}>
           {gifts.map((gift) => (
             <RealisticGiftBox3D
@@ -867,18 +1230,8 @@ export const TreeScene3D: React.FC<TreeScene3DProps> = ({
 
         <Snowfall3D enabled={snowEnabled} />
 
-        <OrbitControls
-          target={[0, 1.9, 0]}
-          enablePan={false}
-          enableDamping
-          dampingFactor={0.07}
-          rotateSpeed={0.75}
-          zoomSpeed={0.85}
-          minDistance={2.4}
-          maxDistance={7.0}
-          minPolarAngle={Math.PI * 0.18}
-          maxPolarAngle={Math.PI * 0.49}
-        />
+        {/* Full X, Y, Z Camera Orbit + Pan + Zoom (auto-paused while dragging an ornament) */}
+        <FreeXYZOrbitControls enabled={!draggingId} />
       </Canvas>
     </div>
   );

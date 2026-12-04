@@ -98,12 +98,15 @@ export interface PlacedGift {
   placedAt: number;
 }
 
+export type PanoramaId = 'cozy-christmas' | 'warm-cabin' | 'snowy-winter' | 'starry-night';
+
 export interface ThemeProgress {
   themeId: string;
   status: 'active' | 'completed';
   lightsMode: LightsMode;
   snowEnabled: boolean;
   topperEnabled: boolean;
+  panoramaId?: PanoramaId;
   ornaments: Record<string, PlacedOrnament>;
   gifts: Record<string, PlacedGift>;
   submitVotes: Record<string, boolean>;

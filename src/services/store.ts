@@ -430,7 +430,12 @@ export async function removeGift(
 export async function updateThemeAtmosphere(
   groupCode: string,
   themeId: string,
-  patch: Partial<{ lightsMode: LightsMode; snowEnabled: boolean; topperEnabled: boolean }>
+  patch: Partial<{
+    lightsMode: LightsMode;
+    snowEnabled: boolean;
+    topperEnabled: boolean;
+    panoramaId: import('../types').PanoramaId;
+  }>
 ): Promise<void> {
   if (isFirebaseConfigured && db) {
     await update(ref(db, `groups/${groupCode}/themes/${themeId}`), patch);

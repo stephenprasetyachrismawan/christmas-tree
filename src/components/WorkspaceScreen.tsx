@@ -1,31 +1,38 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
+  Edit3,
   Gift,
+  Image as ImageIcon,
+  Mail,
   Map,
   MessageSquare,
   Minus,
-  Move,
+  Music,
+  Pause,
+  Play,
   Plus,
   Share2,
   SlidersHorizontal,
-  Smile,
   Snowflake,
   Sparkles,
   Star,
   Trash2,
   Trophy,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import {
   computeQuests,
   createDefaultThemeProgress,
+  DEFAULT_THEME_PANORAMA,
+  extractYoutubeId,
   GIFT_PRESETS,
-  QUICK_REACTIONS,
+  PANORAMAS,
   THEMES,
+  YOUTUBE_CHRISTMAS_TRACKS,
 } from '../data/themes';
 import {
   addGift,
@@ -33,10 +40,8 @@ import {
   finalizeThemeAndAdvance,
   removeGift,
   removeOrnament,
-  sendReaction,
   subscribeGroup,
   subscribePresence,
-  subscribeReactions,
   toggleSubmitVote,
   updateOrnament,
   updateThemeAtmosphere,
@@ -45,18 +50,12 @@ import { TreeScene3D } from './TreeScene3D';
 import { OrnamentThumb } from './OrnamentThumb';
 import { GalleryModal } from './GalleryModal';
 import { compressPhotoToDataUrl } from '../utils/image';
-import {
-  getSoundMuted,
-  playCelebrationSound,
-  playPlaceSound,
-  playReactionSound,
-  setSoundMuted,
-} from '../utils/sound';
+import { playCelebrationSound, playPlaceSound } from '../utils/sound';
 import type {
-  FloatingReaction,
   GroupData,
   LightsMode,
   OrnamentCatalogItem,
+  PanoramaId,
   PresenceEntry,
   UserProfile,
 } from '../types';
@@ -77,19 +76,19 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   const [group, setGroup] = useState<GroupData | null>(null);
   const [viewingThemeId, setViewingThemeId] = useState<string | null>(null);
   const [presence, setPresence] = useState<PresenceEntry[]>([]);
-  const [reactions, setReactions] = useState<FloatingReaction[]>([]);
-  const [reactionMenuOpen, setReactionMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<DockTab>('ornaments');
+  const [dockCollapsed, setDockCollapsed] = useState(false);
 
   const [pendingCatalogItem, setPendingCatalogItem] = useState<OrnamentCatalogItem | null>(null);
   const [pendingPhotoData, setPendingPhotoData] = useState<string | null>(null);
-  const [movingOrnamentId, setMovingOrnamentId] = useState<string | null>(null);
   const [selectedOrnamentId, setSelectedOrnamentId] = useState<string | null>(null);
   const [selectedGiftId, setSelectedGiftId] = useState<string | null>(null);
+  const [isDraggingOrn, setIsDraggingOrn] = useState(false);
 
-  const [showGallery, setShowGallery] = useState(false);
-  const [wishModalOrnId, setWishModalOrnId] = useState<string | null>(null);
+  // Immersive Letter & Photo viewer / editor modals
+  const [editingWishOrnId, setEditingWishOrnId] = useState<string | null>(null);
   const [wishText, setWishText] = useState('');
+  const [showGallery, setShowGallery] = useState(false);
   const [giftModalOpen, setGiftModalOpen] = useState(false);
   const [giftPresetIdx, setGiftPresetIdx] = useState(0);
   const [giftTo, setGiftTo] = useState('');
@@ -98,7 +97,12 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     null
   );
   const [toast, setToast] = useState<string | null>(null);
-  const [muted, setMuted] = useState(getSoundMuted());
+
+  // YouTube Christmas Music Player state
+  const [musicModalOpen, setMusicModalOpen] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [activeTrackId, setActiveTrackId] = useState(YOUTUBE_CHRISTMAS_TRACKS[0].id);
+  const [customYtInput, setCustomYtInput] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -107,12 +111,12 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     cleanup: () => void;
   } | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 2400);
-  };
+    }, 2300);
+  }, []);
 
   useEffect(() => {
     return subscribeGroup(groupCode, (data) => setGroup(data));
@@ -142,16 +146,6 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     presenceCtrlRef.current?.setSelectedOrnament(selectedOrnamentId);
   }, [selectedOrnamentId]);
 
-  useEffect(() => {
-    return subscribeReactions(groupCode, (rx) => {
-      playReactionSound();
-      setReactions((prev) => [...prev.slice(-8), rx]);
-      window.setTimeout(() => {
-        setReactions((prev) => prev.filter((item) => item.id !== rx.id));
-      }, 2200);
-    });
-  }, [groupCode]);
-
   const currentTheme = useMemo(() => {
     if (!viewingThemeId) return activeThemeConfig;
     return THEMES.find((t) => t.id === viewingThemeId) || activeThemeConfig;
@@ -161,6 +155,9 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     if (!group) return createDefaultThemeProgress(currentTheme.id);
     return group.themes?.[currentTheme.id] || createDefaultThemeProgress(currentTheme.id);
   }, [group, currentTheme.id]);
+
+  const panoramaId: PanoramaId =
+    themeProgress.panoramaId || DEFAULT_THEME_PANORAMA[currentTheme.id] || 'cozy-christmas';
 
   const isCompleted = themeProgress.status === 'completed';
   const ornaments = useMemo(
@@ -199,6 +196,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     groupCode,
     currentTheme.id,
     currentTheme.topperLabel,
+    showToast,
   ]);
 
   const onlineMembers =
@@ -213,7 +211,6 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     if (isCompleted) return;
     setSelectedOrnamentId(null);
     setSelectedGiftId(null);
-    setMovingOrnamentId(null);
 
     if (item.kind === 'photo_frame') {
       setPendingCatalogItem(item);
@@ -237,54 +234,59 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
       return;
     }
     try {
-      const dataUrl = await compressPhotoToDataUrl(file, 256);
+      const dataUrl = await compressPhotoToDataUrl(file, 320);
       setPendingPhotoData(dataUrl);
-      showToast('Ketuk dahan pohon untuk memasang foto!');
+      showToast('Ketuk dahan pohon untuk menggantung foto!');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Gagal memuat foto');
       setPendingCatalogItem(null);
     }
   };
 
-  const handlePlaceAtPoint = async (
-    pos: [number, number, number],
-    normal: [number, number, number]
-  ) => {
-    if (isCompleted) return;
-
-    if (movingOrnamentId) {
-      await updateOrnament(groupCode, currentTheme.id, movingOrnamentId, { pos, normal });
+  const handlePlaceAtPoint = useCallback(
+    async (pos: [number, number, number], normal: [number, number, number]) => {
+      if (isCompleted || !pendingCatalogItem) return;
+      const newId = await addOrnament(groupCode, currentTheme.id, {
+        catalogId: pendingCatalogItem.id,
+        kind: pendingCatalogItem.kind,
+        color: pendingCatalogItem.color,
+        accentColor: pendingCatalogItem.accentColor,
+        pos,
+        normal,
+        scale: 1,
+        placedBy: user.uid,
+        placedByName: user.name,
+        photoData: pendingPhotoData || undefined,
+      });
       playPlaceSound();
-      setMovingOrnamentId(null);
-      return;
-    }
 
-    if (!pendingCatalogItem) return;
-    const newId = await addOrnament(groupCode, currentTheme.id, {
-      catalogId: pendingCatalogItem.id,
-      kind: pendingCatalogItem.kind,
-      color: pendingCatalogItem.color,
-      accentColor: pendingCatalogItem.accentColor,
-      pos,
-      normal,
-      scale: 1,
-      placedBy: user.uid,
-      placedByName: user.name,
-      photoData: pendingPhotoData || undefined,
-    });
-    playPlaceSound();
+      const wasWishTag = pendingCatalogItem.kind === 'wish_tag';
+      if (pendingCatalogItem.kind === 'photo_frame') {
+        setPendingCatalogItem(null);
+        setPendingPhotoData(null);
+      }
+      if (wasWishTag) {
+        setPendingCatalogItem(null);
+        setEditingWishOrnId(newId);
+        setWishText('');
+      }
+    },
+    [isCompleted, pendingCatalogItem, groupCode, currentTheme.id, user.uid, user.name, pendingPhotoData]
+  );
 
-    const wasWishTag = pendingCatalogItem.kind === 'wish_tag';
-    if (pendingCatalogItem.kind === 'photo_frame') {
-      setPendingCatalogItem(null);
-      setPendingPhotoData(null);
-    }
-    if (wasWishTag) {
-      setPendingCatalogItem(null);
-      setWishModalOrnId(newId);
-      setWishText('');
-    }
-  };
+  // Hold-and-drag directly on the 3D tree
+  const handleMoveOrnament = useCallback(
+    async (
+      ornamentId: string,
+      pos: [number, number, number],
+      normal: [number, number, number]
+    ) => {
+      if (isCompleted) return;
+      await updateOrnament(groupCode, currentTheme.id, ornamentId, { pos, normal });
+      playPlaceSound();
+    },
+    [isCompleted, groupCode, currentTheme.id]
+  );
 
   const handleScaleSelected = async (delta: number) => {
     if (!selectedOrnament || isCompleted) return;
@@ -300,11 +302,11 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
 
   const handleSaveWish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wishModalOrnId) return;
-    await updateOrnament(groupCode, currentTheme.id, wishModalOrnId, { wish: wishText.trim() });
-    setWishModalOrnId(null);
+    if (!editingWishOrnId) return;
+    await updateOrnament(groupCode, currentTheme.id, editingWishOrnId, { wish: wishText.trim() });
+    setEditingWishOrnId(null);
     setWishText('');
-    showToast('Pesan tersimpan!');
+    showToast('Surat tersimpan di pohon!');
   };
 
   const handleAddGift = async (e: React.FormEvent) => {
@@ -313,7 +315,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     const preset = GIFT_PRESETS[giftPresetIdx];
     const count = gifts.length;
     const angle = (count * 0.95 + 0.4) % (Math.PI * 2);
-    const radius = 0.86 + (count % 3) * 0.24;
+    const radius = 0.92 + (count % 3) * 0.24;
     await addGift(groupCode, currentTheme.id, {
       boxColor: preset.boxColor,
       ribbonColor: preset.ribbonColor,
@@ -348,14 +350,12 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
       setPendingCatalogItem(null);
       setSelectedOrnamentId(null);
       setCelebrationInfo({
-        title: hasNext ? 'Keren! Tema Selesai!' : 'Luar Biasa! Semua Tema Selesai!',
+        title: hasNext ? 'Keren! Tema Selesai!' : 'Semua Tema Selesai!',
         subtitle: hasNext
-          ? `${currentTheme.name} sudah masuk galeri. Siap menghias ${THEMES[idx + 1].name}?`
-          : 'Semua 5 pohon Natal grup Anda sudah tersimpan permanen di peta tema.',
+          ? `${currentTheme.name} tersimpan di galeri. Lanjut menghias ${THEMES[idx + 1].name}!`
+          : 'Semua 5 pohon Natal grup Anda sudah tersimpan permanen.',
       });
-      if (hasNext) {
-        setViewingThemeId(THEMES[idx + 1].id);
-      }
+      if (hasNext) setViewingThemeId(THEMES[idx + 1].id);
     }
   };
 
@@ -388,23 +388,23 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     if (!ctx) return;
 
     ctx.drawImage(srcCanvas, 0, 0);
-    const barH = Math.round(out.height * 0.13);
+    const barH = Math.round(out.height * 0.12);
     const grad = ctx.createLinearGradient(0, out.height - barH, 0, out.height);
     grad.addColorStop(0, 'rgba(9, 13, 12, 0)');
-    grad.addColorStop(1, 'rgba(9, 13, 12, 0.85)');
+    grad.addColorStop(1, 'rgba(9, 13, 12, 0.82)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, out.height - barH, out.width, barH);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 ${Math.max(18, Math.round(out.width * 0.038))}px Fredoka, sans-serif`;
+    ctx.font = `700 ${Math.max(18, Math.round(out.width * 0.036))}px Fredoka, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(
       group?.meta.groupName || 'Everglow',
       out.width / 2,
-      out.height - Math.round(barH * 0.44)
+      out.height - Math.round(barH * 0.45)
     );
     ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.font = `700 ${Math.max(12, Math.round(out.width * 0.024))}px Nunito, sans-serif`;
+    ctx.font = `700 ${Math.max(12, Math.round(out.width * 0.023))}px Nunito, sans-serif`;
     ctx.fillText(
       `${currentTheme.name} · Everglow`,
       out.width / 2,
@@ -433,6 +433,19 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     }, 'image/png');
   };
 
+  const handlePlayCustomYoutube = (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = extractYoutubeId(customYtInput);
+    if (!id) {
+      showToast('Link YouTube tidak valid');
+      return;
+    }
+    setActiveTrackId(id);
+    setMusicPlaying(true);
+    setCustomYtInput('');
+    showToast('Memutar musik YouTube...');
+  };
+
   if (!group) {
     return (
       <main className="screen loading-screen">
@@ -442,8 +455,11 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     );
   }
 
-  const membersList = Object.values(group.members || {});
-  const isPlacingOrMoving = Boolean(pendingCatalogItem || movingOrnamentId);
+  const isSelectedLetter = selectedOrnament?.kind === 'wish_tag';
+  const isSelectedPhoto = selectedOrnament?.kind === 'photo_frame';
+  const isSelectedRegularOrnament = Boolean(
+    selectedOrnament && !isSelectedLetter && !isSelectedPhoto
+  );
 
   return (
     <main className="workspace-screen">
@@ -455,26 +471,41 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         onChange={handlePhotoFileChange}
       />
 
+      {/* Hidden YouTube Christmas Music Audio Iframe */}
+      {musicPlaying && (
+        <iframe
+          key={activeTrackId}
+          className="yt-hidden-player"
+          src={`https://www.youtube.com/embed/${activeTrackId}?autoplay=1&loop=1&playlist=${activeTrackId}&controls=0&playsinline=1`}
+          title="Everglow Christmas Music"
+          allow="autoplay; encrypted-media"
+        />
+      )}
+
+      {/* Fullscreen 3D Viewport */}
       <TreeScene3D
         theme={currentTheme}
+        panoramaId={panoramaId}
         ornaments={ornaments}
         gifts={gifts}
         lightsMode={themeProgress.lightsMode || 'twinkle'}
         snowEnabled={themeProgress.snowEnabled ?? true}
         topperEnabled={Boolean(themeProgress.topperEnabled)}
-        placementMode={isPlacingOrMoving}
+        placementMode={Boolean(pendingCatalogItem)}
         selectedOrnamentId={selectedOrnamentId}
         selectedGiftId={selectedGiftId}
         presence={presence}
         currentUserId={user.uid}
         readOnly={isCompleted}
         onPlaceAtPoint={handlePlaceAtPoint}
+        onMoveOrnament={handleMoveOrnament}
         onSelectOrnament={setSelectedOrnamentId}
         onSelectGift={setSelectedGiftId}
+        onDragStateChange={setIsDraggingOrn}
         canvasRef={canvasRef}
       />
 
-      {/* Duolingo-Style Lesson Top Bar: Exit + Chunky Glossy Progress Bar + Map/Share/Camera */}
+      {/* Compact Uncluttered Duolingo Top Bar */}
       <header className="duo-topbar">
         <button
           id="btn-back-lobby"
@@ -483,10 +514,9 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
           onClick={onBackToLobby}
           aria-label="Keluar"
         >
-          <X size={18} strokeWidth={2.8} />
+          <X size={17} strokeWidth={2.8} />
         </button>
 
-        {/* Signature Duolingo glossy progress bar */}
         <button
           id="btn-open-gallery"
           type="button"
@@ -498,7 +528,9 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
             <span className="duo-theme-label">
               {currentTheme.badge} · {currentTheme.name}
             </span>
-            <span className="duo-theme-pct">{isCompleted ? '100%' : `${spiritPercent}%`}</span>
+            <span className="duo-theme-pct">
+              <Map size={11} strokeWidth={2.8} /> {currentTheme.index + 1}/{THEMES.length}
+            </span>
           </div>
           <div className="duo-progress-track">
             <div
@@ -512,11 +544,21 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
 
         <div className="duo-topbar-actions">
           <button
+            id="btn-music-modal"
+            type="button"
+            className={`duo-round-btn ${musicPlaying ? 'is-music-on' : ''}`}
+            onClick={() => setMusicModalOpen(true)}
+            aria-label="Musik Natal"
+            title="Musik Natal YouTube"
+          >
+            <Music size={16} strokeWidth={2.5} />
+          </button>
+          <button
             id="btn-invite-share"
             type="button"
             className="duo-round-btn"
             onClick={handleShareInvite}
-            aria-label="Undang Partner"
+            aria-label="Undang"
           >
             <Share2 size={16} strokeWidth={2.5} />
           </button>
@@ -532,34 +574,30 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         </div>
       </header>
 
-      {/* Compact Member Avatars Pill (top-left below bar) */}
-      <div className="ws-members-strip">
-        <div className="online-avatars" title={`${membersList.length}/4 anggota`}>
-          {membersList.map((m) => {
-            const isOnline = presence.some((p) => p.uid === m.uid);
-            return (
-              <span
-                key={m.uid}
-                className={`mini-avatar ${isOnline ? 'is-online' : 'is-offline'}`}
-                style={{ background: m.color }}
-                title={m.name}
-              >
-                {m.photoURL ? (
-                  <img src={m.photoURL} alt={m.name} />
-                ) : (
-                  m.name.slice(0, 1).toUpperCase()
-                )}
-              </span>
-            );
-          })}
+      {/* Active Dragging / Placement Banner */}
+      {isDraggingOrn && (
+        <div className="duo-floating-banner is-green">
+          <span>Geser jari di pohon untuk memindah · Lepas untuk tempel</span>
         </div>
-        <button type="button" className="duo-map-chip" onClick={() => setShowGallery(true)}>
-          <Map size={13} strokeWidth={2.5} /> Peta ({currentTheme.index + 1}/{THEMES.length})
-        </button>
-      </div>
+      )}
 
-      {/* Placement / Archive Floating Pill */}
-      {isCompleted && (
+      {!isDraggingOrn && pendingCatalogItem && !isCompleted && (
+        <div className="duo-floating-banner is-blue">
+          <span>Ketuk dahan pohon untuk pasang {pendingCatalogItem.label}</span>
+          <button
+            type="button"
+            className="duo-banner-btn"
+            onClick={() => {
+              setPendingCatalogItem(null);
+              setPendingPhotoData(null);
+            }}
+          >
+            BATAL
+          </button>
+        </div>
+      )}
+
+      {!isDraggingOrn && isCompleted && (
         <div className="duo-floating-banner is-gold">
           <span>Arsip Tema Selesai</span>
           {currentTheme.id !== activeThemeConfig.id && (
@@ -568,135 +606,66 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
               className="duo-banner-btn"
               onClick={() => setViewingThemeId(activeThemeConfig.id)}
             >
-              KE TEMA AKTIF
+              TEMA AKTIF
             </button>
           )}
         </div>
       )}
-
-      {isPlacingOrMoving && !isCompleted && (
-        <div className="duo-floating-banner is-blue">
-          <span>
-            {movingOrnamentId
-              ? 'Ketuk dahan baru untuk pindah'
-              : `Ketuk pohon untuk pasang ${pendingCatalogItem?.label}`}
-          </span>
-          <button
-            type="button"
-            className="duo-banner-btn"
-            onClick={() => {
-              setPendingCatalogItem(null);
-              setPendingPhotoData(null);
-              setMovingOrnamentId(null);
-            }}
-          >
-            BATAL
-          </button>
-        </div>
-      )}
-
-      {/* Discreet Reaction Button */}
-      <div className="reaction-anchor">
-        {reactionMenuOpen && (
-          <div className="reaction-popover">
-            {QUICK_REACTIONS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                className="reaction-btn"
-                onClick={() => {
-                  sendReaction(groupCode, emoji, user.name);
-                  setReactionMenuOpen(false);
-                }}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        )}
-        <button
-          type="button"
-          className="duo-round-btn"
-          onClick={() => setReactionMenuOpen((v) => !v)}
-          aria-label="Kirim Reaksi"
-        >
-          <Smile size={18} strokeWidth={2.4} />
-        </button>
-      </div>
-
-      {/* Floating Reactions */}
-      <div className="floating-reactions-layer" aria-hidden="true">
-        {reactions.map((r, i) => (
-          <div
-            key={r.id}
-            className="floating-reaction-bubble"
-            style={{ right: `${18 + (i % 3) * 14}px` }}
-          >
-            <span className="rx-emoji">{r.emoji}</span>
-            <span className="rx-name">{r.senderName}</span>
-          </div>
-        ))}
-      </div>
 
       {toast && <div className="toast-banner">{toast}</div>}
 
-      {/* Selected Ornament Floating Card */}
-      {selectedOrnament && (
-        <div className="duo-inspector-card">
-          <div className="inspector-header">
-            <div className="inspector-meta">
-              <span className="inspector-by">Dipasang oleh {selectedOrnament.placedByName}</span>
-              {selectedOrnament.wish && <p className="inspector-wish">“{selectedOrnament.wish}”</p>}
-            </div>
-            <button
-              type="button"
-              className="duo-close-sm"
-              onClick={() => setSelectedOrnamentId(null)}
-              aria-label="Tutup"
-            >
-              <X size={15} strokeWidth={2.5} />
-            </button>
-          </div>
-          {selectedOrnament.photoData && (
-            <img src={selectedOrnament.photoData} alt="Foto" className="inspector-photo-preview" />
-          )}
-          {!isCompleted && (
-            <div className="inspector-actions">
+      {/* Ultra-Compact 1-Row Floating Pill for Regular Ornaments (NEVER covers the tree!) */}
+      {isSelectedRegularOrnament && selectedOrnament && !isDraggingOrn && (
+        <div className="mini-floating-pill">
+          {!isCompleted ? (
+            <>
               <button
                 type="button"
-                className="duo-chip-btn"
-                onClick={() => {
-                  setMovingOrnamentId(selectedOrnament.id);
-                  setPendingCatalogItem(null);
-                }}
+                className="mini-pill-btn"
+                onClick={() => handleScaleSelected(-0.15)}
+                aria-label="Perkecil"
               >
-                <Move size={14} strokeWidth={2.3} /> Pindah
-              </button>
-              <button type="button" className="duo-chip-btn" onClick={() => handleScaleSelected(-0.15)}>
-                <Minus size={14} strokeWidth={2.5} />
-              </button>
-              <button type="button" className="duo-chip-btn" onClick={() => handleScaleSelected(0.15)}>
-                <Plus size={14} strokeWidth={2.5} />
+                <Minus size={15} strokeWidth={2.6} />
               </button>
               <button
                 type="button"
-                className="duo-chip-btn is-blue"
+                className="mini-pill-btn"
+                onClick={() => handleScaleSelected(0.15)}
+                aria-label="Perbesar"
+              >
+                <Plus size={15} strokeWidth={2.6} />
+              </button>
+              <button
+                type="button"
+                className="mini-pill-btn is-blue"
                 onClick={() => {
-                  setWishModalOrnId(selectedOrnament.id);
+                  setEditingWishOrnId(selectedOrnament.id);
                   setWishText(selectedOrnament.wish || '');
                 }}
               >
-                <MessageSquare size={14} strokeWidth={2.3} /> Pesan
+                <MessageSquare size={14} strokeWidth={2.4} />
+                <span>{selectedOrnament.wish ? 'Baca' : 'Pesan'}</span>
               </button>
-              <button type="button" className="duo-chip-btn is-red" onClick={handleDeleteSelected}>
-                <Trash2 size={14} strokeWidth={2.3} />
+              <button
+                type="button"
+                className="mini-pill-btn is-red"
+                onClick={handleDeleteSelected}
+                aria-label="Hapus"
+              >
+                <Trash2 size={14} strokeWidth={2.4} />
               </button>
-            </div>
+              <span className="mini-pill-hint">Tahan & geser di pohon</span>
+            </>
+          ) : (
+            <span className="mini-pill-hint">
+              Oleh {selectedOrnament.placedByName}
+              {selectedOrnament.wish ? ` · “${selectedOrnament.wish}”` : ''}
+            </span>
           )}
         </div>
       )}
 
-      {/* Selected Gift Card */}
+      {/* Compact Floating Card for Selected Gift */}
       {selectedGift && (
         <div className="duo-inspector-card">
           <div className="inspector-header">
@@ -732,208 +701,439 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         </div>
       )}
 
-      {/* Crisp White Duolingo Bottom Tray */}
-      <section className="duo-bottom-dock">
-        <div className="dock-content">
-          {activeTab === 'ornaments' && (
-            <div className="ornament-tray">
-              {currentTheme.ornaments.map((item) => {
-                const isSelected = pendingCatalogItem?.id === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={isCompleted}
-                    className={`duo-ornament-tile ${isSelected ? 'is-selected' : ''}`}
-                    onClick={() => handlePickCatalogItem(item)}
-                  >
-                    <OrnamentThumb
-                      kind={item.kind}
-                      color={item.color}
-                      accentColor={item.accentColor}
-                    />
-                    <span className="duo-ornament-label">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+      {/* Sleek Collapsible Duolingo Bottom Dock */}
+      <section className={`duo-bottom-dock ${dockCollapsed ? 'is-collapsed' : ''}`}>
+        <button
+          type="button"
+          className="dock-collapse-handle"
+          onClick={() => setDockCollapsed((v) => !v)}
+          aria-label={dockCollapsed ? 'Buka panel' : 'Lipat panel'}
+        >
+          {dockCollapsed ? <ChevronUp size={16} strokeWidth={2.6} /> : <ChevronDown size={16} strokeWidth={2.6} />}
+        </button>
 
-          {activeTab === 'gifts' && (
-            <div className="dock-panel-row">
-              <div className="dock-panel-text">
-                <strong>Kado di Bawah Pohon ({gifts.length})</strong>
-                <span>Tambahkan kotak kado 3D dengan ucapan spesial</span>
+        {!dockCollapsed && (
+          <div className="dock-content">
+            {activeTab === 'ornaments' && (
+              <div className="ornament-tray">
+                {currentTheme.ornaments.map((item) => {
+                  const isSelected = pendingCatalogItem?.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={isCompleted}
+                      className={`duo-ornament-tile ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => handlePickCatalogItem(item)}
+                    >
+                      <OrnamentThumb
+                        kind={item.kind}
+                        color={item.color}
+                        accentColor={item.accentColor}
+                      />
+                      <span className="duo-ornament-label">{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-              <button
-                id="btn-add-gift"
-                type="button"
-                className="duo-btn duo-btn-green duo-btn-sm"
-                disabled={isCompleted}
-                onClick={() => setGiftModalOpen(true)}
-              >
-                <Plus size={16} strokeWidth={2.8} /> TAMBAH
-              </button>
-            </div>
-          )}
+            )}
 
-          {activeTab === 'atmosphere' && (
-            <div className="atmosphere-controls">
-              <div className="duo-mode-grid">
-                {(['twinkle', 'steady', 'wave', 'off'] as LightsMode[]).map((mode) => (
+            {activeTab === 'gifts' && (
+              <div className="dock-panel-row">
+                <div className="dock-panel-text">
+                  <strong>Kado di Bawah Pohon ({gifts.length})</strong>
+                  <span>Ketuk kado di bawah pohon untuk membaca ucapannya</span>
+                </div>
+                <button
+                  id="btn-add-gift"
+                  type="button"
+                  className="duo-btn duo-btn-green duo-btn-sm"
+                  disabled={isCompleted}
+                  onClick={() => setGiftModalOpen(true)}
+                >
+                  <Plus size={15} strokeWidth={2.8} /> TAMBAH
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'atmosphere' && (
+              <div className="atmosphere-controls">
+                {/* 360° Panoramic Environment Switcher */}
+                <div className="pano-strip">
+                  {PANORAMAS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={isCompleted}
+                      className={`duo-chip-btn ${panoramaId === p.id ? 'is-blue' : ''}`}
+                      onClick={() =>
+                        updateThemeAtmosphere(groupCode, currentTheme.id, { panoramaId: p.id })
+                      }
+                    >
+                      <ImageIcon size={13} strokeWidth={2.3} /> {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Lights + Snow + Topper */}
+                <div className="duo-mode-grid">
+                  {(['twinkle', 'steady', 'wave', 'off'] as LightsMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={isCompleted}
+                      className={`duo-chip-btn ${themeProgress.lightsMode === mode ? 'is-blue' : ''}`}
+                      onClick={() =>
+                        updateThemeAtmosphere(groupCode, currentTheme.id, { lightsMode: mode })
+                      }
+                    >
+                      {mode === 'twinkle'
+                        ? 'Kerlip'
+                        : mode === 'steady'
+                        ? 'Stabil'
+                        : mode === 'wave'
+                        ? 'Alir'
+                        : 'Mati'}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="atmosphere-toggles">
                   <button
-                    key={mode}
                     type="button"
                     disabled={isCompleted}
-                    className={`duo-chip-btn ${themeProgress.lightsMode === mode ? 'is-blue' : ''}`}
+                    className={`duo-chip-btn ${themeProgress.snowEnabled ? 'is-blue' : ''}`}
                     onClick={() =>
-                      updateThemeAtmosphere(groupCode, currentTheme.id, { lightsMode: mode })
+                      updateThemeAtmosphere(groupCode, currentTheme.id, {
+                        snowEnabled: !themeProgress.snowEnabled,
+                      })
                     }
                   >
-                    {mode === 'twinkle'
-                      ? 'Kerlip'
-                      : mode === 'steady'
-                      ? 'Stabil'
-                      : mode === 'wave'
-                      ? 'Alir'
-                      : 'Mati'}
+                    <Snowflake size={14} strokeWidth={2.4} /> Salju
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    disabled={isCompleted || !topperUnlocked}
+                    className={`duo-chip-btn ${themeProgress.topperEnabled ? 'is-gold' : ''}`}
+                    onClick={() =>
+                      updateThemeAtmosphere(groupCode, currentTheme.id, {
+                        topperEnabled: !themeProgress.topperEnabled,
+                      })
+                    }
+                  >
+                    <Star size={14} strokeWidth={2.4} /> {topperUnlocked ? 'Puncak' : 'Terkunci'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`duo-chip-btn ${musicPlaying ? 'is-blue' : ''}`}
+                    onClick={() => setMusicModalOpen(true)}
+                  >
+                    <Music size={14} strokeWidth={2.4} /> Musik
+                  </button>
+                </div>
               </div>
-              <div className="atmosphere-toggles">
-                <button
-                  type="button"
-                  disabled={isCompleted}
-                  className={`duo-chip-btn ${themeProgress.snowEnabled ? 'is-blue' : ''}`}
-                  onClick={() =>
-                    updateThemeAtmosphere(groupCode, currentTheme.id, {
-                      snowEnabled: !themeProgress.snowEnabled,
-                    })
-                  }
-                >
-                  <Snowflake size={14} strokeWidth={2.4} /> Salju
-                </button>
-                <button
-                  type="button"
-                  disabled={isCompleted || !topperUnlocked}
-                  className={`duo-chip-btn ${themeProgress.topperEnabled ? 'is-gold' : ''}`}
-                  onClick={() =>
-                    updateThemeAtmosphere(groupCode, currentTheme.id, {
-                      topperEnabled: !themeProgress.topperEnabled,
-                    })
-                  }
-                >
-                  <Star size={14} strokeWidth={2.4} /> {topperUnlocked ? 'Puncak' : 'Terkunci'}
-                </button>
-                <button
-                  type="button"
-                  className={`duo-chip-btn ${!muted ? 'is-blue' : ''}`}
-                  onClick={() => {
-                    const next = !muted;
-                    setMuted(next);
-                    setSoundMuted(next);
-                  }}
-                >
-                  {muted ? <VolumeX size={14} strokeWidth={2.4} /> : <Volume2 size={14} strokeWidth={2.4} />}
-                  Suara
-                </button>
+            )}
+
+            {activeTab === 'quests' && (
+              <div className="quests-panel">
+                <div className="quest-list-compact">
+                  {quests.map((q) => (
+                    <div key={q.id} className={`duo-quest-row ${q.done ? 'is-done' : ''}`}>
+                      <span className="duo-quest-check">
+                        {q.done ? <Check size={12} strokeWidth={3} /> : null}
+                      </span>
+                      <span className="quest-text">{q.label}</span>
+                      <span className="duo-quest-count">
+                        {q.current}/{q.target}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {!isCompleted && (
+                  <button
+                    id="btn-submit-theme"
+                    type="button"
+                    className={`duo-btn ${myReady ? 'duo-btn-blue' : 'duo-btn-green'} w-full`}
+                    onClick={handleToggleReady}
+                  >
+                    {onlineMembers.length > 1
+                      ? myReady
+                        ? `MENUNGGU (${readyOnlineCount}/${onlineMembers.length})`
+                        : `SUBMIT TEMA (${readyOnlineCount}/${onlineMembers.length})`
+                      : 'SUBMIT TEMA & LANJUT'}
+                  </button>
+                )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
+        )}
 
-          {activeTab === 'quests' && (
-            <div className="quests-panel">
-              <div className="quest-list-compact">
-                {quests.map((q) => (
-                  <div key={q.id} className={`duo-quest-row ${q.done ? 'is-done' : ''}`}>
-                    <span className="duo-quest-check">
-                      {q.done ? <Check size={12} strokeWidth={3} /> : null}
-                    </span>
-                    <span className="quest-text">{q.label}</span>
-                    <span className="duo-quest-count">
-                      {q.current}/{q.target}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {!isCompleted && (
-                <button
-                  id="btn-submit-theme"
-                  type="button"
-                  className={`duo-btn ${myReady ? 'duo-btn-blue' : 'duo-btn-green'} w-full`}
-                  onClick={handleToggleReady}
-                >
-                  {onlineMembers.length > 1
-                    ? myReady
-                      ? `MENUNGGU PARTNER (${readyOnlineCount}/${onlineMembers.length})`
-                      : `SUBMIT TEMA (${readyOnlineCount}/${onlineMembers.length})`
-                    : 'SUBMIT TEMA & LANJUT'}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Duolingo Bold 4-Tab Bar */}
         <nav className="duo-tabs" aria-label="Menu">
           <button
             type="button"
             className={`duo-tab ${activeTab === 'ornaments' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('ornaments')}
+            onClick={() => {
+              setActiveTab('ornaments');
+              setDockCollapsed(false);
+            }}
           >
-            <Sparkles size={19} strokeWidth={2.3} />
+            <Sparkles size={18} strokeWidth={2.3} />
             <span>HIAS</span>
           </button>
           <button
             type="button"
             className={`duo-tab ${activeTab === 'gifts' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('gifts')}
+            onClick={() => {
+              setActiveTab('gifts');
+              setDockCollapsed(false);
+            }}
           >
-            <Gift size={19} strokeWidth={2.3} />
+            <Gift size={18} strokeWidth={2.3} />
             <span>KADO</span>
           </button>
           <button
             type="button"
             className={`duo-tab ${activeTab === 'atmosphere' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('atmosphere')}
+            onClick={() => {
+              setActiveTab('atmosphere');
+              setDockCollapsed(false);
+            }}
           >
-            <SlidersHorizontal size={19} strokeWidth={2.3} />
-            <span>LAMPU</span>
+            <SlidersHorizontal size={18} strokeWidth={2.3} />
+            <span>SUASANA</span>
           </button>
           <button
             type="button"
             className={`duo-tab ${activeTab === 'quests' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('quests')}
+            onClick={() => {
+              setActiveTab('quests');
+              setDockCollapsed(false);
+            }}
           >
-            <Trophy size={19} strokeWidth={2.3} />
+            <Trophy size={18} strokeWidth={2.3} />
             <span>MISI</span>
           </button>
         </nav>
       </section>
 
-      {/* Wish Modal */}
-      {wishModalOrnId && (
-        <div className="modal-backdrop" onClick={() => setWishModalOrnId(null)}>
+      {/* IMMERSIVE CHRISTMAS LETTER VIEWER (Opens like a real wax-sealed parchment letter!) */}
+      {isSelectedLetter && selectedOrnament && !editingWishOrnId && !isDraggingOrn && (
+        <div className="modal-backdrop" onClick={() => setSelectedOrnamentId(null)}>
+          <div className="christmas-letter-card" onClick={(e) => e.stopPropagation()}>
+            <div className="letter-wax-seal" aria-hidden="true">
+              <Mail size={20} strokeWidth={2.2} />
+            </div>
+            <p className="letter-postmark">Surat Natal · {currentTheme.name}</p>
+            <div className="letter-divider" />
+            <p className="letter-body">
+              {selectedOrnament.wish?.trim() || 'Surat ini belum diisi tulisan.'}
+            </p>
+            <p className="letter-signature">— {selectedOrnament.placedByName}</p>
+
+            <div className="letter-footer">
+              {!isCompleted && (
+                <>
+                  <button
+                    type="button"
+                    className="duo-chip-btn is-blue"
+                    onClick={() => {
+                      setEditingWishOrnId(selectedOrnament.id);
+                      setWishText(selectedOrnament.wish || '');
+                    }}
+                  >
+                    <Edit3 size={14} strokeWidth={2.3} /> Ubah Surat
+                  </button>
+                  <button
+                    type="button"
+                    className="duo-chip-btn is-red"
+                    onClick={handleDeleteSelected}
+                  >
+                    <Trash2 size={14} strokeWidth={2.3} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="duo-chip-btn"
+                onClick={() => setSelectedOrnamentId(null)}
+              >
+                Tutup
+              </button>
+            </div>
+            <p className="letter-drag-tip">Tip: Tahan & geser surat langsung di pohon untuk memindah</p>
+          </div>
+        </div>
+      )}
+
+      {/* IMMERSIVE POLAROID PHOTO LIGHTBOX (Opens crisp full photo when tapped!) */}
+      {isSelectedPhoto && selectedOrnament && !editingWishOrnId && !isDraggingOrn && (
+        <div className="modal-backdrop" onClick={() => setSelectedOrnamentId(null)}>
+          <div className="polaroid-lightbox" onClick={(e) => e.stopPropagation()}>
+            <div className="polaroid-frame-big">
+              {selectedOrnament.photoData ? (
+                <img
+                  src={selectedOrnament.photoData}
+                  alt="Foto Natal"
+                  className="polaroid-img-big"
+                />
+              ) : (
+                <div className="polaroid-empty">Belum ada foto</div>
+              )}
+              <div className="polaroid-caption-area">
+                <p className="polaroid-caption-text">
+                  {selectedOrnament.wish?.trim() || `Kenangan oleh ${selectedOrnament.placedByName}`}
+                </p>
+                <span className="polaroid-by">Dipasang oleh {selectedOrnament.placedByName}</span>
+              </div>
+            </div>
+
+            <div className="polaroid-actions">
+              {!isCompleted && (
+                <>
+                  <button
+                    type="button"
+                    className="duo-chip-btn"
+                    onClick={() => handleScaleSelected(-0.15)}
+                  >
+                    <Minus size={14} strokeWidth={2.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className="duo-chip-btn"
+                    onClick={() => handleScaleSelected(0.15)}
+                  >
+                    <Plus size={14} strokeWidth={2.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className="duo-chip-btn is-blue"
+                    onClick={() => {
+                      setEditingWishOrnId(selectedOrnament.id);
+                      setWishText(selectedOrnament.wish || '');
+                    }}
+                  >
+                    <Edit3 size={14} strokeWidth={2.3} /> Caption
+                  </button>
+                  <button
+                    type="button"
+                    className="duo-chip-btn is-red"
+                    onClick={handleDeleteSelected}
+                  >
+                    <Trash2 size={14} strokeWidth={2.3} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="duo-chip-btn"
+                onClick={() => setSelectedOrnamentId(null)}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Letter / Caption Editor Sheet */}
+      {editingWishOrnId && (
+        <div className="modal-backdrop" onClick={() => setEditingWishOrnId(null)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleSaveWish}>
-              <h3 className="modal-title">Tulis Pesan Natal</h3>
-              <p className="modal-desc">Anggota grup bisa mengetuk ornamen ini untuk membaca.</p>
+              <h3 className="modal-title">Tulis Surat Natal</h3>
+              <p className="modal-desc">
+                Tulisan ini akan langsung terlihat di kartu surat yang menggantung di pohon 3D.
+              </p>
               <textarea
                 className="text-input textarea-input"
-                rows={3}
-                maxLength={140}
-                placeholder="Tulis harapan atau ucapan hangat..."
+                rows={4}
+                maxLength={160}
+                placeholder="Tulis harapan atau pesan hangat untuk Natal ini..."
                 value={wishText}
                 onChange={(e) => setWishText(e.target.value)}
                 autoFocus
               />
               <div className="modal-actions">
-                <button type="button" className="duo-btn duo-btn-white" onClick={() => setWishModalOrnId(null)}>
+                <button
+                  type="button"
+                  className="duo-btn duo-btn-white"
+                  onClick={() => setEditingWishOrnId(null)}
+                >
                   BATAL
                 </button>
                 <button type="submit" className="duo-btn duo-btn-green">
-                  SIMPAN
+                  SIMPAN SURAT
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* YouTube Christmas Music Picker Modal */}
+      {musicModalOpen && (
+        <div className="modal-backdrop" onClick={() => setMusicModalOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="path-header">
+              <div>
+                <p className="path-kicker">Musik Natal YouTube</p>
+                <h3 className="modal-title">Pilih Lagu Suasana</h3>
+              </div>
+              <button
+                type="button"
+                className="duo-close-btn"
+                onClick={() => setMusicModalOpen(false)}
+                aria-label="Tutup"
+              >
+                <X size={18} strokeWidth={2.5} />
+              </button>
+            </div>
+
+            <div className="music-list">
+              {YOUTUBE_CHRISTMAS_TRACKS.map((track) => {
+                const isCurrent = activeTrackId === track.id && musicPlaying;
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    className={`music-track-row ${isCurrent ? 'is-playing' : ''}`}
+                    onClick={() => {
+                      if (isCurrent) {
+                        setMusicPlaying(false);
+                      } else {
+                        setActiveTrackId(track.id);
+                        setMusicPlaying(true);
+                      }
+                    }}
+                  >
+                    <span className="music-play-icon">
+                      {isCurrent ? <Pause size={16} strokeWidth={2.6} /> : <Play size={16} strokeWidth={2.6} />}
+                    </span>
+                    <div className="music-track-info">
+                      <strong>{track.title}</strong>
+                      <span>{track.vibe}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <form className="custom-yt-form" onSubmit={handlePlayCustomYoutube}>
+              <label htmlFor="input-yt-url" className="field-label">
+                Atau tempel link lagu Natal YouTube sendiri
+              </label>
+              <div className="custom-yt-row">
+                <input
+                  id="input-yt-url"
+                  type="text"
+                  className="text-input"
+                  placeholder="https://youtu.be/..."
+                  value={customYtInput}
+                  onChange={(e) => setCustomYtInput(e.target.value)}
+                />
+                <button type="submit" className="duo-btn duo-btn-green duo-btn-sm">
+                  PUTAR
                 </button>
               </div>
             </form>
@@ -985,7 +1185,11 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
                 maxLength={120}
               />
               <div className="modal-actions">
-                <button type="button" className="duo-btn duo-btn-white" onClick={() => setGiftModalOpen(false)}>
+                <button
+                  type="button"
+                  className="duo-btn duo-btn-white"
+                  onClick={() => setGiftModalOpen(false)}
+                >
                   BATAL
                 </button>
                 <button type="submit" className="duo-btn duo-btn-green">
@@ -1011,7 +1215,6 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         />
       )}
 
-      {/* Duolingo-Style Green Slide-Up Celebration Banner */}
       {celebrationInfo && (
         <div className="modal-backdrop" onClick={() => setCelebrationInfo(null)}>
           <div className="duo-celebration-banner" onClick={(e) => e.stopPropagation()}>
