@@ -53,6 +53,7 @@ import { compressPhotoToDataUrl } from '../utils/image';
 import { playCelebrationSound, playPlaceSound } from '../utils/sound';
 import type {
   GroupData,
+  LightPalette,
   LightsMode,
   OrnamentCatalogItem,
   PanoramaId,
@@ -156,8 +157,17 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     return group.themes?.[currentTheme.id] || createDefaultThemeProgress(currentTheme.id);
   }, [group, currentTheme.id]);
 
+  const [localPanorama, setLocalPanorama] = useState<PanoramaId | null>(null);
   const panoramaId: PanoramaId =
-    themeProgress.panoramaId || DEFAULT_THEME_PANORAMA[currentTheme.id] || 'cozy-christmas';
+    localPanorama ||
+    themeProgress.panoramaId ||
+    DEFAULT_THEME_PANORAMA[currentTheme.id] ||
+    'cozy-christmas';
+
+  // Reset local override when switching themes
+  useEffect(() => {
+    setLocalPanorama(null);
+  }, [currentTheme.id]);
 
   const isCompleted = themeProgress.status === 'completed';
   const ornaments = useMemo(
@@ -489,6 +499,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         ornaments={ornaments}
         gifts={gifts}
         lightsMode={themeProgress.lightsMode || 'twinkle'}
+        lightPalette={themeProgress.lightPalette || 'multicolor'}
         snowEnabled={themeProgress.snowEnabled ?? true}
         topperEnabled={Boolean(themeProgress.topperEnabled)}
         placementMode={Boolean(pendingCatalogItem)}
@@ -758,24 +769,55 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
 
             {activeTab === 'atmosphere' && (
               <div className="atmosphere-controls">
-                {/* 360° Panoramic Environment Switcher */}
+                {/* 360° Panoramic Environment Switcher (works anytime!) */}
                 <div className="pano-strip">
                   {PANORAMAS.map((p) => (
                     <button
                       key={p.id}
                       type="button"
-                      disabled={isCompleted}
                       className={`duo-chip-btn ${panoramaId === p.id ? 'is-blue' : ''}`}
-                      onClick={() =>
-                        updateThemeAtmosphere(groupCode, currentTheme.id, { panoramaId: p.id })
-                      }
+                      onClick={() => {
+                        setLocalPanorama(p.id);
+                        if (!isCompleted) {
+                          updateThemeAtmosphere(groupCode, currentTheme.id, { panoramaId: p.id });
+                        }
+                      }}
                     >
                       <ImageIcon size={13} strokeWidth={2.3} /> {p.label}
                     </button>
                   ))}
                 </div>
 
-                {/* Lights + Snow + Topper */}
+                {/* Multicolor / Warm / Ice / Theme Light Color Picker */}
+                <div className="duo-mode-grid">
+                  {(
+                    [
+                      { id: 'multicolor', label: 'Warna-Warni' },
+                      { id: 'warm', label: 'Emas' },
+                      { id: 'ice', label: 'Putih Es' },
+                      { id: 'theme', label: 'Tema' },
+                    ] as { id: LightPalette; label: string }[]
+                  ).map((pal) => {
+                    const activePal = themeProgress.lightPalette || 'multicolor';
+                    return (
+                      <button
+                        key={pal.id}
+                        type="button"
+                        disabled={isCompleted}
+                        className={`duo-chip-btn ${activePal === pal.id ? 'is-gold' : ''}`}
+                        onClick={() =>
+                          updateThemeAtmosphere(groupCode, currentTheme.id, {
+                            lightPalette: pal.id,
+                          })
+                        }
+                      >
+                        {pal.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Light animation modes */}
                 <div className="duo-mode-grid">
                   {(['twinkle', 'steady', 'wave', 'off'] as LightsMode[]).map((mode) => (
                     <button

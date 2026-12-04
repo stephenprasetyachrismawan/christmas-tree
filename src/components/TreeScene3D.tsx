@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { PANORAMAS } from '../data/themes';
 import { triggerHaptic } from '../utils/sound';
 import type {
+  LightPalette,
   LightsMode,
   PanoramaId,
   PlacedGift,
@@ -21,6 +22,7 @@ export interface TreeScene3DProps {
   ornaments: PlacedOrnament[];
   gifts: PlacedGift[];
   lightsMode: LightsMode;
+  lightPalette?: LightPalette;
   snowEnabled: boolean;
   topperEnabled: boolean;
   placementMode: boolean;
@@ -122,16 +124,30 @@ function PanoramaDome({ panoramaId }: { panoramaId: PanoramaId }) {
   return (
     <mesh scale={[-1, 1, 1]} position={[0, 1.5, 0]}>
       <sphereGeometry args={[24, 48, 32]} />
-      <meshBasicMaterial map={texture} side={THREE.BackSide} color="#c9c5be" depthWrite={false} />
+      <meshBasicMaterial
+        key={url}
+        map={texture}
+        side={THREE.BackSide}
+        color="#d4d0c9"
+        depthWrite={false}
+      />
     </mesh>
   );
 }
+
+const LIGHT_PALETTES: Record<LightPalette, string[] | null> = {
+  theme: null,
+  multicolor: ['#FF3B30', '#FFD60A', '#30D158', '#0A84FF', '#FF9F0A'],
+  warm: ['#FFE29A', '#FFC55C', '#FFF3D1'],
+  ice: ['#D8F3FF', '#8CD3FF', '#FFFFFF'],
+};
 
 // ---------------- REALISTIC WIDE PINE TREE + TREE-HUGGING LIGHTS ----------------
 
 function RealisticTreeAndLights({
   theme,
   lightsMode,
+  lightPalette = 'multicolor',
   placementMode,
   isDraggingOrnament,
   onPlaceAtPoint,
@@ -139,6 +155,7 @@ function RealisticTreeAndLights({
 }: {
   theme: ThemeConfig;
   lightsMode: LightsMode;
+  lightPalette?: LightPalette;
   placementMode: boolean;
   isDraggingOrnament: boolean;
   onPlaceAtPoint: (pos: [number, number, number], normal: [number, number, number]) => void;
@@ -151,6 +168,11 @@ function RealisticTreeAndLights({
 
   const glowTexture = useMemo(() => createGlowSpriteTexture(), []);
   useEffect(() => () => glowTexture.dispose(), [glowTexture]);
+
+  const activeLightColors = useMemo(
+    () => LIGHT_PALETTES[lightPalette] || theme.lightColors,
+    [lightPalette, theme.lightColors]
+  );
 
   // Normalize wide, full Christmas tree proportions
   const { normalizedScene, bulbPoints, wireGeo } = useMemo(() => {
@@ -195,8 +217,7 @@ function RealisticTreeAndLights({
 
       let pt: THREE.Vector3;
       if (hits.length > 0) {
-        // Place bulb flush on the actual outer pine needle surface (+1.5cm)
-        pt = hits[0].point.clone().addScaledVector(dirIn, -0.015);
+        pt = hits[0].point.clone().addScaledVector(dirIn, -0.02);
       } else {
         const fallbackR = (1 - t) * 1.15 + 0.08;
         pt = new THREE.Vector3(Math.cos(angle) * fallbackR, y, Math.sin(angle) * fallbackR);
@@ -205,7 +226,7 @@ function RealisticTreeAndLights({
       wirePts.push(pt);
       hitPts.push({
         pos: [pt.x, pt.y, pt.z],
-        color: theme.lightColors[i % theme.lightColors.length],
+        color: activeLightColors[i % activeLightColors.length],
       });
     }
 
@@ -213,7 +234,7 @@ function RealisticTreeAndLights({
     const tube = new THREE.TubeGeometry(curve, 160, 0.007, 5, false);
 
     return { normalizedScene: clone, bulbPoints: hitPts, wireGeo: tube };
-  }, [scene, theme.lightColors]);
+  }, [scene, activeLightColors]);
 
   useEffect(() => () => wireGeo.dispose(), [wireGeo]);
 
@@ -364,92 +385,72 @@ function RealisticTreeAndLights({
   );
 }
 
-// ---------------- 3D TREE TOPPER ----------------
+// ---------------- GOLDEN BETHLEHEM CROSS CHRISTMAS STAR TOPPER ----------------
 
-function TreeTopper3D({ type, enabled }: { type: TopperType; enabled: boolean }) {
+function TreeTopper3D({ enabled }: { type: TopperType; enabled: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
-  const starGeo = useMemo(() => {
+
+  // Classic Bethlehem 4-point cross star with graceful elongated lower ray + 4 delicate diagonal burst rays
+  const crossStarGeo = useMemo(() => {
     const shape = new THREE.Shape();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? 0.24 : 0.1;
-      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-      if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
+    const pts: [number, number][] = [
+      [0, 0.34],       // top ray
+      [0.042, 0.095],
+      [0.125, 0.13],   // top-right diagonal ray
+      [0.088, 0.042],
+      [0.29, 0],       // right ray
+      [0.088, -0.042],
+      [0.125, -0.13],  // bottom-right diagonal ray
+      [0.042, -0.095],
+      [0, -0.44],      // elongated bottom cross ray
+      [-0.042, -0.095],
+      [-0.125, -0.13], // bottom-left diagonal ray
+      [-0.088, -0.042],
+      [-0.29, 0],      // left ray
+      [-0.088, 0.042],
+      [-0.125, 0.13],  // top-left diagonal ray
+      [-0.042, 0.095],
+    ];
+    pts.forEach(([x, y], i) => {
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    });
     shape.closePath();
+
     return new THREE.ExtrudeGeometry(shape, {
-      depth: 0.055,
+      depth: 0.048,
       bevelEnabled: true,
-      bevelThickness: 0.02,
+      bevelThickness: 0.022,
       bevelSize: 0.014,
       bevelSegments: 2,
     });
   }, []);
 
-  useEffect(() => () => starGeo.dispose(), [starGeo]);
+  useEffect(() => () => crossStarGeo.dispose(), [crossStarGeo]);
   useFrame(({ clock }) => {
-    if (groupRef.current) groupRef.current.rotation.y = clock.getElapsedTime() * 0.45;
+    if (groupRef.current) groupRef.current.rotation.y = clock.getElapsedTime() * 0.42;
   });
 
   if (!enabled) return null;
 
   return (
-    <group ref={groupRef} position={[0, 3.92, 0]}>
-      <pointLight color="#FFE6A8" intensity={2.6} distance={4.2} />
-      {(type === 'gold_star' || type === 'nordic_star') && (
-        <mesh geometry={starGeo} position={[0, 0, -0.028]}>
-          <meshPhysicalMaterial
-            color={type === 'nordic_star' ? '#CFA172' : '#F4D27C'}
-            emissive={type === 'nordic_star' ? '#D49A55' : '#E8B84B'}
-            emissiveIntensity={0.85}
-            metalness={type === 'nordic_star' ? 0.2 : 0.88}
-            roughness={type === 'nordic_star' ? 0.58 : 0.15}
-            clearcoat={0.7}
-          />
-        </mesh>
-      )}
-      {type === 'ice_crystal' && (
-        <mesh>
-          <octahedronGeometry args={[0.21, 0]} />
-          <meshPhysicalMaterial
-            color="#D8F3FF"
-            emissive="#7CC8F8"
-            emissiveIntensity={0.95}
-            roughness={0.08}
-            metalness={0.25}
-            clearcoat={1}
-          />
-        </mesh>
-      )}
-      {type === 'pastel_bow' && (
-        <group>
-          <mesh position={[-0.11, 0.02, 0]} rotation={[0, 0, 0.38]}>
-            <torusGeometry args={[0.095, 0.036, 12, 24]} />
-            <meshStandardMaterial color="#EE86A4" roughness={0.38} />
-          </mesh>
-          <mesh position={[0.11, 0.02, 0]} rotation={[0, 0, -0.38]}>
-            <torusGeometry args={[0.095, 0.036, 12, 24]} />
-            <meshStandardMaterial color="#EE86A4" roughness={0.38} />
-          </mesh>
-          <mesh>
-            <sphereGeometry args={[0.055, 14, 14]} />
-            <meshStandardMaterial color="#FFE394" metalness={0.65} roughness={0.22} />
-          </mesh>
-        </group>
-      )}
-      {type === 'crescent_moon' && (
-        <mesh rotation={[0, 0, -0.35]}>
-          <torusGeometry args={[0.17, 0.042, 14, 30, Math.PI * 1.35]} />
-          <meshPhysicalMaterial
-            color="#F5D376"
-            emissive="#E8B948"
-            emissiveIntensity={0.95}
-            metalness={0.88}
-            roughness={0.14}
-            clearcoat={0.8}
-          />
-        </mesh>
-      )}
+    <group ref={groupRef} position={[0, 4.14, 0]}>
+      <pointLight color="#FFE6A3" intensity={2.8} distance={4.5} />
+      <mesh geometry={crossStarGeo} position={[0, 0, -0.024]} castShadow>
+        <meshPhysicalMaterial
+          color="#F7D674"
+          emissive="#E5AE32"
+          emissiveIntensity={0.78}
+          metalness={0.92}
+          roughness={0.14}
+          clearcoat={0.85}
+        />
+      </mesh>
+      {/* Glowing center jewel */}
+      <mesh position={[0, 0, 0.032]}>
+        <octahedronGeometry args={[0.052, 0]} />
+        <meshBasicMaterial color="#FFF8D6" toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -490,7 +491,6 @@ function PhotoFrameMesh({
 
   useEffect(() => () => texture?.dispose(), [texture]);
 
-  // Crisp caption canvas strip at bottom of Polaroid
   const captionTex = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -517,22 +517,22 @@ function PhotoFrameMesh({
         <torusGeometry args={[0.024, 0.005, 8, 16]} />
         <meshStandardMaterial color={accentColor} metalness={0.9} roughness={0.2} />
       </mesh>
-      {/* Polaroid white body (bright unlit feel so it pops on tree) */}
+      {/* Polaroid white body */}
       <mesh castShadow>
         <boxGeometry args={[0.25, 0.31, 0.016]} />
         <meshBasicMaterial color="#FAF6EE" />
       </mesh>
-      {/* Vivid photo face using meshBasicMaterial so it's NEVER dark/black! */}
-      <mesh position={[0, 0.028, 0.01]}>
+      {/* Keyed meshBasicMaterial ensures Three.js always compiles with USE_MAP when photo loads! */}
+      <mesh position={[0, 0.028, 0.011]}>
         <planeGeometry args={[0.21, 0.21]} />
         {texture ? (
-          <meshBasicMaterial map={texture} toneMapped={false} />
+          <meshBasicMaterial key="photo-loaded" map={texture} toneMapped={false} />
         ) : (
-          <meshBasicMaterial color="#D9E8E0" />
+          <meshBasicMaterial key="photo-placeholder" color="#E5ECE8" />
         )}
       </mesh>
       {/* Bottom Polaroid caption strip */}
-      <mesh position={[0, -0.112, 0.01]}>
+      <mesh position={[0, -0.112, 0.011]}>
         <planeGeometry args={[0.21, 0.05]} />
         <meshBasicMaterial map={captionTex} />
       </mesh>
@@ -695,12 +695,31 @@ function OrnamentMesh3D({
   const holdTimerRef = useRef<number | null>(null);
   const didHoldDragRef = useRef(false);
 
-  const pos = livePos || ornament.pos;
+  const rawPos = livePos || ornament.pos;
   const normal = liveNormal || ornament.normal;
   const accent = ornament.accentColor || '#DFBE74';
   const glbSpec = ORNAMENT_GLB[ornament.kind];
 
+  const isFlatCard =
+    ornament.kind === 'photo_frame' ||
+    ornament.kind === 'wish_tag' ||
+    ornament.kind === 'snowflake' ||
+    ornament.kind === 'bow';
+
   const rotY = useMemo(() => Math.atan2(normal[0], normal[2]), [normal]);
+  // Tilt backward along the tree's conical slope (~19.5° for flat cards, ~9° for 3D baubles)
+  // and offset outward along normal so nothing EVER sinks into pine branches!
+  const slopeTiltX = isFlatCard ? -0.34 : -0.15;
+  const clearance = isFlatCard ? 0.088 : 0.058;
+
+  const pos: [number, number, number] = useMemo(
+    () => [
+      rawPos[0] + normal[0] * clearance,
+      rawPos[1] + (isFlatCard ? 0.025 : 0),
+      rawPos[2] + normal[2] * clearance,
+    ],
+    [rawPos, normal, clearance, isFlatCard]
+  );
 
   useEffect(() => {
     return () => {
@@ -753,10 +772,10 @@ function OrnamentMesh3D({
         didHoldDragRef.current = false;
       }}
       onPointerOut={() => {
-        // Cancel hold if finger slips off before 230ms
         clearHold();
       }}
     >
+      <group rotation={[slopeTiltX, 0, 0]}>
       {/* Subtle golden ring when selected or actively dragged */}
       {(isSelected || isBeingDragged || partnerHolder) && (
         <mesh position={[0, 0, 0.03]}>
@@ -921,6 +940,7 @@ function OrnamentMesh3D({
           accentColor={accent}
         />
       )}
+      </group>
     </group>
   );
 }
@@ -1074,6 +1094,7 @@ export const TreeScene3D: React.FC<TreeScene3DProps> = ({
   ornaments,
   gifts,
   lightsMode,
+  lightPalette = 'multicolor',
   snowEnabled,
   topperEnabled,
   placementMode,
@@ -1175,6 +1196,7 @@ export const TreeScene3D: React.FC<TreeScene3DProps> = ({
           <RealisticTreeAndLights
             theme={theme}
             lightsMode={lightsMode}
+            lightPalette={lightPalette}
             placementMode={!readOnly && placementMode}
             isDraggingOrnament={Boolean(draggingId)}
             onPlaceAtPoint={onPlaceAtPoint}

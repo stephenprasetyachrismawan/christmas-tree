@@ -432,6 +432,7 @@ export async function updateThemeAtmosphere(
   themeId: string,
   patch: Partial<{
     lightsMode: LightsMode;
+    lightPalette: import('../types').LightPalette;
     snowEnabled: boolean;
     topperEnabled: boolean;
     panoramaId: import('../types').PanoramaId;

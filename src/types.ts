@@ -99,11 +99,13 @@ export interface PlacedGift {
 }
 
 export type PanoramaId = 'cozy-christmas' | 'warm-cabin' | 'snowy-winter' | 'starry-night';
+export type LightPalette = 'theme' | 'multicolor' | 'warm' | 'ice';
 
 export interface ThemeProgress {
   themeId: string;
   status: 'active' | 'completed';
   lightsMode: LightsMode;
+  lightPalette?: LightPalette;
   snowEnabled: boolean;
   topperEnabled: boolean;
   panoramaId?: PanoramaId;
