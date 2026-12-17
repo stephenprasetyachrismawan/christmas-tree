@@ -1,3 +1,4 @@
+import { cloud, cloudProfile, deletePhoto, edit, isCloudConfigured, uploadPhoto, watchGroups } from './supabase';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -32,6 +33,8 @@ const LOCAL_USER_KEY = 'everglow_demo_user_v1';
 const LOCAL_GROUPS_KEY = 'everglow_demo_groups_v1';
 const LOCAL_USER_GROUPS_KEY = 'everglow_demo_user_groups_v1';
 
+const usingCloud = () => isCloudConfigured && !localStorage.getItem(LOCAL_USER_KEY);
+
 // Simple pub-sub for Local Demo Mode reactivity
 const localListeners = new Set<() => void>();
 function notifyLocal() {
@@ -49,9 +52,8 @@ function pickColor(seed: string): string {
 function generateGroupCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let suffix = '';
-  for (let i = 0; i < 4; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
-  }
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  for (const byte of bytes) suffix += chars[byte & 31];
   return `GLOW-${suffix}`;
 }
 
@@ -98,7 +100,11 @@ function firebaseUserToProfile(u: User): UserProfile {
 // ---------------- AUTH ----------------
 
 export function subscribeAuth(cb: (user: UserProfile | null) => void): () => void {
-  if (isFirebaseConfigured && auth) {
+  if (cloud && !localStorage.getItem(LOCAL_USER_KEY)) {
+    const { data: { subscription } } = cloud.auth.onAuthStateChange((_event, session) => cb(session?.user ? cloudProfile(session.user) : null));
+    return () => subscription.unsubscribe();
+  }
+  if (isFirebaseConfigured && auth && !localStorage.getItem(LOCAL_USER_KEY)) {
     return onAuthStateChanged(auth, (u) => {
       cb(u ? firebaseUserToProfile(u) : null);
     });
@@ -118,6 +124,11 @@ export function subscribeAuth(cb: (user: UserProfile | null) => void): () => voi
 }
 
 export async function signInWithGoogle(): Promise<UserProfile | null> {
+  if (cloud) {
+    const { error } = await cloud.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.href } });
+    if (error) throw new Error(error.message);
+    return null;
+  }
   if (isFirebaseConfigured && auth && googleProvider) {
     try {
       const res = await signInWithPopup(auth, googleProvider);
@@ -149,6 +160,8 @@ export function signInDemo(displayName: string): UserProfile {
 }
 
 export async function signOutUser(): Promise<void> {
+  if (localStorage.getItem(LOCAL_USER_KEY)) { localStorage.removeItem(LOCAL_USER_KEY); window.location.reload(); return; }
+  if (cloud) { const { error } = await cloud.auth.signOut(); if (error) throw error; return; }
   if (isFirebaseConfigured && auth) {
     await firebaseSignOut(auth);
     return;
@@ -180,6 +193,10 @@ export async function createGroup(user: UserProfile, groupName: string): Promise
     },
   };
 
+  if (usingCloud()) {
+    await edit(code, 'create', { profile: member, meta: initialGroup.meta, themes: initialGroup.themes });
+    return code;
+  }
   if (isFirebaseConfigured && db) {
     await set(ref(db, `groups/${code}`), initialGroup);
     await set(ref(db, `userGroups/${user.uid}/${code}`), true);
@@ -197,9 +214,18 @@ export async function createGroup(user: UserProfile, groupName: string): Promise
 }
 
 export async function joinGroupByCode(user: UserProfile, rawCode: string): Promise<string> {
-  const code = rawCode.trim().toUpperCase();
+  const input = rawCode.trim();
+  let code = input.toUpperCase();
+  try {
+    const url = new URL(input);
+    code = (url.searchParams.get('join') || '').trim().toUpperCase();
+  } catch {
+    // A plain group code is also accepted.
+  }
   if (!code) throw new Error('Masukkan kode grup terlebih dahulu.');
+  if (!/^GLOW-[A-Z0-9]+$/.test(code)) throw new Error('Masukkan kode grup atau tautan undangan yang valid.');
 
+  if (usingCloud()) { await edit(code, 'join', { profile: { ...user, joinedAt: Date.now() } }); return code; }
   if (isFirebaseConfigured && db) {
     const snap = await get(ref(db, `groups/${code}`));
     if (!snap.exists()) {
@@ -245,6 +271,7 @@ export function subscribeUserGroups(
   uid: string,
   cb: (groups: GroupData[]) => void
 ): () => void {
+  if (usingCloud()) return watchGroups(null, cb);
   if (isFirebaseConfigured && db) {
     const database = db;
     let groupUnsubs: (() => void)[] = [];
@@ -306,6 +333,7 @@ export function subscribeGroup(
   code: string,
   cb: (group: GroupData | null) => void
 ): () => void {
+  if (usingCloud()) return watchGroups(code, groups => cb(groups[0] || null));
   if (isFirebaseConfigured && db) {
     return onValue(ref(db, `groups/${code}`), (snap) => {
       cb(snap.exists() ? (snap.val() as GroupData) : null);
@@ -331,6 +359,11 @@ export async function addOrnament(
   const id = generateId('orn');
   const full: PlacedOrnament = { ...ornament, id, placedAt: Date.now() };
 
+  if (usingCloud()) {
+    if (full.photoData) { full.photoPath = await uploadPhoto(groupCode, themeId, id, full.photoData); delete full.photoData; }
+    try { await edit(groupCode, 'ornament', { themeId, id, value: full }); } catch (error) { if (full.photoPath) await deletePhoto(full.photoPath).catch(() => {}); throw error; }
+    return id;
+  }
   if (isFirebaseConfigured && db) {
     await set(ref(db, `groups/${groupCode}/themes/${themeId}/ornaments/${id}`), full);
     return id;
@@ -352,6 +385,7 @@ export async function updateOrnament(
   ornamentId: string,
   patch: Partial<PlacedOrnament>
 ): Promise<void> {
+  if (usingCloud()) { await edit(groupCode, 'move', { themeId, id: ornamentId, value: patch }); return; }
   if (isFirebaseConfigured && db) {
     await update(
       ref(db, `groups/${groupCode}/themes/${themeId}/ornaments/${ornamentId}`),
@@ -373,6 +407,7 @@ export async function removeOrnament(
   themeId: string,
   ornamentId: string
 ): Promise<void> {
+  if (usingCloud()) { await edit(groupCode, 'remove', { themeId, id: ornamentId }); await deletePhoto(`${groupCode}/${themeId}/${ornamentId}.jpg`); return; }
   if (isFirebaseConfigured && db) {
     await remove(ref(db, `groups/${groupCode}/themes/${themeId}/ornaments/${ornamentId}`));
     return;
@@ -394,6 +429,7 @@ export async function addGift(
   const id = generateId('gift');
   const full: PlacedGift = { ...gift, id, placedAt: Date.now() };
 
+  if (usingCloud()) { await edit(groupCode, 'gift', { themeId, id, value: full }); return id; }
   if (isFirebaseConfigured && db) {
     await set(ref(db, `groups/${groupCode}/themes/${themeId}/gifts/${id}`), full);
     return id;
@@ -414,6 +450,7 @@ export async function removeGift(
   themeId: string,
   giftId: string
 ): Promise<void> {
+  if (usingCloud()) { await edit(groupCode, 'ungift', { themeId, id: giftId }); return; }
   if (isFirebaseConfigured && db) {
     await remove(ref(db, `groups/${groupCode}/themes/${themeId}/gifts/${giftId}`));
     return;
@@ -438,6 +475,7 @@ export async function updateThemeAtmosphere(
     panoramaId: import('../types').PanoramaId;
   }>
 ): Promise<void> {
+  if (usingCloud()) { await edit(groupCode, 'settings', { themeId, value: patch }); return; }
   if (isFirebaseConfigured && db) {
     await update(ref(db, `groups/${groupCode}/themes/${themeId}`), patch);
     return;
@@ -458,7 +496,8 @@ export async function toggleSubmitVote(
   themeId: string,
   uid: string,
   ready: boolean
-): Promise<void> {
+): Promise<boolean | void> {
+  if (usingCloud()) return await edit(groupCode, 'vote', { themeId, value: ready });
   if (isFirebaseConfigured && db) {
     await set(ref(db, `groups/${groupCode}/themes/${themeId}/submitVotes/${uid}`), ready);
     return;
@@ -482,6 +521,7 @@ export async function finalizeThemeAndAdvance(
   const hasNext = nextIndex < THEMES.length;
   const nextTheme = hasNext ? THEMES[nextIndex] : null;
 
+  if (usingCloud()) { await edit(groupCode, 'finish', { themeId: currentTheme.id, value: nextTheme ? createDefaultThemeProgress(nextTheme.id) : null }); return hasNext; }
   if (isFirebaseConfigured && db) {
     await update(ref(db, `groups/${groupCode}/themes/${currentTheme.id}`), {
       status: 'completed',
@@ -527,7 +567,7 @@ export function subscribePresence(
   setSelectedOrnament: (id: string | null) => void;
   cleanup: () => void;
 } {
-  if (isFirebaseConfigured && db) {
+  if (!usingCloud() && isFirebaseConfigured && db) {
     const myRef = ref(db, `presence/${groupCode}/${user.uid}`);
     const entry: PresenceEntry = {
       uid: user.uid,
@@ -589,7 +629,7 @@ export async function sendReaction(
     createdAt: Date.now(),
   };
 
-  if (isFirebaseConfigured && db) {
+  if (!usingCloud() && isFirebaseConfigured && db) {
     await set(ref(db, `groups/${groupCode}/reactions/latest`), reaction);
     return;
   }
@@ -600,7 +640,7 @@ export function subscribeReactions(
   groupCode: string,
   cb: (r: FloatingReaction) => void
 ): () => void {
-  if (isFirebaseConfigured && db) {
+  if (!usingCloud() && isFirebaseConfigured && db) {
     let lastSeenId = '';
     return onValue(ref(db, `groups/${groupCode}/reactions/latest`), (snap) => {
       if (!snap.exists()) return;

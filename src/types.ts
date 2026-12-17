@@ -81,7 +81,8 @@ export interface PlacedOrnament {
   placedByName: string;
   placedAt: number;
   wish?: string;
-  photoData?: string; // compressed dataURL for photo_frame
+  photoPath?: string;
+  photoData?: string; // local or downloaded photo
 }
 
 export interface PlacedGift {

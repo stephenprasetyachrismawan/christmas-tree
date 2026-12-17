@@ -6,6 +6,7 @@ import {
   signOutUser,
   subscribeUserGroups,
 } from '../services/store';
+import { isCloudConfigured } from '../services/supabase';
 import { isFirebaseConfigured } from '../services/firebase';
 import { getThemeByIndex, THEMES } from '../data/themes';
 import type { GroupData, UserProfile } from '../types';
@@ -67,7 +68,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ user, onOpenGroup }) =
           <div>
             <h1 className="lobby-title">Everglow</h1>
             <p className="lobby-subtitle">
-              {isFirebaseConfigured ? user.email : 'Mode Preview Lokal'}
+              {(isFirebaseConfigured || isCloudConfigured) && !user.uid.startsWith('demo_') ? user.email : 'Mode Preview Lokal'}
             </p>
           </div>
         </div>
@@ -238,18 +239,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ user, onOpenGroup }) =
             ) : (
               <form onSubmit={handleJoin}>
                 <h3 className="modal-title">Gabung ke Grup</h3>
-                <p className="modal-desc">Masukkan kode grup dari partner Anda (contoh: GLOW-4K9A).</p>
+                <p className="modal-desc">Masukkan kode grup atau tempel tautan undangan.</p>
                 <label htmlFor="input-join-code" className="field-label">
-                  Kode Grup
+                  Kode atau tautan undangan
                 </label>
                 <input
                   id="input-join-code"
                   type="text"
                   className="text-input code-input"
-                  placeholder="GLOW-XXXX"
+                  placeholder="GLOW-XXXX atau tautan undangan"
                   value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  maxLength={12}
+                  onChange={(e) => setJoinCode(e.target.value)}
                   autoFocus
                 />
                 {error && <p className="error-text">{error}</p>}

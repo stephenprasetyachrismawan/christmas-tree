@@ -1,3 +1,4 @@
+import { isCloudConfigured } from '../services/supabase';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
@@ -120,6 +121,12 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   }, []);
 
   useEffect(() => {
+    const onSyncError = (event: Event) => showToast((event as CustomEvent<string>).detail);
+    window.addEventListener('everglow-sync-error', onSyncError);
+    return () => window.removeEventListener('everglow-sync-error', onSyncError);
+  }, [showToast]);
+
+  useEffect(() => {
     return subscribeGroup(groupCode, (data) => setGroup(data));
   }, [groupCode]);
 
@@ -128,10 +135,14 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
     return THEMES[Math.max(0, Math.min(THEMES.length - 1, idx))];
   }, [group?.meta?.currentThemeIndex]);
 
+  const previousActiveTheme = useRef<string | null>(null);
   useEffect(() => {
-    if (group && !viewingThemeId) {
+    if (!group) return;
+    const previous = previousActiveTheme.current;
+    if (!viewingThemeId || (previous && previous !== activeThemeConfig.id && viewingThemeId === previous)) {
       setViewingThemeId(activeThemeConfig.id);
     }
+    previousActiveTheme.current = activeThemeConfig.id;
   }, [group, viewingThemeId, activeThemeConfig.id]);
 
   useEffect(() => {
@@ -210,7 +221,9 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   ]);
 
   const onlineMembers =
-    presence.length > 0
+    isCloudConfigured && !user.uid.startsWith('demo_') && group
+      ? Object.values(group.members).map(m => ({ ...m, online: true, lastActive: m.joinedAt }))
+      : presence.length > 0
       ? presence
       : [{ uid: user.uid, name: user.name, color: user.color, online: true, lastActive: Date.now() }];
   const votes = themeProgress.submitVotes || {};
@@ -256,6 +269,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   const handlePlaceAtPoint = useCallback(
     async (pos: [number, number, number], normal: [number, number, number]) => {
       if (isCompleted || !pendingCatalogItem) return;
+      try {
       const newId = await addOrnament(groupCode, currentTheme.id, {
         catalogId: pendingCatalogItem.id,
         kind: pendingCatalogItem.kind,
@@ -280,8 +294,9 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         setEditingWishOrnId(newId);
         setWishText('');
       }
+      } catch (error) { showToast(error instanceof Error ? error.message : 'Gagal menambahkan ornamen.'); }
     },
-    [isCompleted, pendingCatalogItem, groupCode, currentTheme.id, user.uid, user.name, pendingPhotoData]
+    [isCompleted, pendingCatalogItem, groupCode, currentTheme.id, user.uid, user.name, pendingPhotoData, showToast]
   );
 
   // Hold-and-drag directly on the 3D tree
@@ -347,13 +362,15 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   const handleToggleReady = async () => {
     if (isCompleted || !group) return;
     const nextReady = !myReady;
-    await toggleSubmitVote(groupCode, currentTheme.id, user.uid, nextReady);
+    if (nextReady && !window.confirm('Siap menyelesaikan tema ini? Jika semua pemain siap, pohon akan disimpan dan permainan berlanjut ke tema berikutnya.')) return;
+    try {
+    const serverReady = await toggleSubmitVote(groupCode, currentTheme.id, user.uid, nextReady);
 
     const everyoneReady = onlineMembers.every((m) =>
       m.uid === user.uid ? nextReady : Boolean(votes[m.uid])
     );
 
-    if (nextReady && everyoneReady) {
+    if (nextReady && (serverReady ?? everyoneReady)) {
       const idx = currentTheme.index;
       const hasNext = await finalizeThemeAndAdvance(groupCode, idx);
       playCelebrationSound();
@@ -367,6 +384,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
       });
       if (hasNext) setViewingThemeId(THEMES[idx + 1].id);
     }
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Gagal menyimpan kesiapan.'); }
   };
 
   const handleShareInvite = async () => {
@@ -901,7 +919,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
                   >
                     {onlineMembers.length > 1
                       ? myReady
-                        ? `MENUNGGU (${readyOnlineCount}/${onlineMembers.length})`
+                        ? `MENUNGGU ANGGOTA (${readyOnlineCount}/${onlineMembers.length})`
                         : `SUBMIT TEMA (${readyOnlineCount}/${onlineMembers.length})`
                       : 'SUBMIT TEMA & LANJUT'}
                   </button>

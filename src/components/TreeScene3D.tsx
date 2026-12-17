@@ -694,6 +694,9 @@ function OrnamentMesh3D({
   const groupRef = useRef<THREE.Group>(null);
   const holdTimerRef = useRef<number | null>(null);
   const didHoldDragRef = useRef(false);
+  const wasDragged = useRef(false);
+  const swing = useRef(0);
+  const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
   const rawPos = livePos || ornament.pos;
   const normal = liveNormal || ornament.normal;
@@ -727,12 +730,16 @@ function OrnamentMesh3D({
     };
   }, []);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
+    if (wasDragged.current && !isBeingDragged && !reducedMotion) swing.current = 1;
+    wasDragged.current = isBeingDragged;
+    swing.current *= Math.exp(-Math.min(delta, 0.1) * 3);
+    groupRef.current.rotation.z = Math.sin(clock.elapsedTime * 9) * swing.current * 0.07;
     if (isBeingDragged) {
       groupRef.current.scale.setScalar(ornament.scale * 1.15);
     } else if (isSelected) {
-      const pulse = 1 + Math.sin(clock.getElapsedTime() * 4.5) * 0.05;
+      const pulse = reducedMotion ? 1 : 1 + Math.sin(clock.getElapsedTime() * 4.5) * 0.05;
       groupRef.current.scale.setScalar(ornament.scale * pulse);
     } else {
       groupRef.current.scale.setScalar(ornament.scale);
@@ -817,7 +824,7 @@ function OrnamentMesh3D({
       ) : ornament.kind === 'bauble' ? (
         <group>
           <mesh castShadow>
-            <sphereGeometry args={[0.092, 24, 24]} />
+            <sphereGeometry args={[0.092, 32, 24]} />
             <meshPhysicalMaterial
               color={ornament.color}
               metalness={0.78}
@@ -1014,6 +1021,7 @@ function Snowfall3D({ enabled }: { enabled: boolean }) {
   useFrame((_, delta) => {
     if (!enabled || !pointsRef.current) return;
     const arr = pointsRef.current.geometry.attributes.position.array as Float32Array;
+    delta = Math.min(delta, 0.05);
     for (let i = 0; i < speeds.length; i++) {
       arr[i * 3 + 1] -= speeds[i] * delta;
       arr[i * 3] += Math.sin(arr[i * 3 + 1] * 1.4 + i) * 0.07 * delta;

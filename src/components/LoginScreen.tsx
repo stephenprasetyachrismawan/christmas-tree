@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Sparkles, Users, TreePine, AlertCircle } from 'lucide-react';
+import { isCloudConfigured } from '../services/supabase';
 import { isFirebaseConfigured } from '../services/firebase';
 import { signInDemo, signInWithGoogle } from '../services/store';
 import { isInAppBrowser } from '../utils/image';
@@ -31,6 +32,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ pendingJoinCode }) => 
   const handleDemoLogin = (e: React.FormEvent) => {
     e.preventDefault();
     signInDemo(demoName || 'Anda');
+    if (isCloudConfigured) window.location.reload();
   };
 
   return (
@@ -54,7 +56,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ pendingJoinCode }) => 
           </div>
         )}
 
-        {inApp && isFirebaseConfigured && (
+        {inApp && (isFirebaseConfigured || isCloudConfigured) && (
           <div className="warn-banner">
             <AlertCircle size={16} />
             <span>
@@ -75,7 +77,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ pendingJoinCode }) => 
           </div>
         </div>
 
-        {isFirebaseConfigured ? (
+        {isFirebaseConfigured || isCloudConfigured ? (
           <button
             id="btn-google-signin"
             type="button"
@@ -105,7 +107,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ pendingJoinCode }) => 
           </button>
         ) : (
           <form className="demo-login-form" onSubmit={handleDemoLogin}>
-            <div className="demo-badge">Mode Preview Lokal (Firebase belum dihubungkan)</div>
+            <div className="demo-badge">Mode bermain lokal</div>
             <label htmlFor="input-demo-name" className="field-label">
               Nama Panggilan Anda
             </label>
@@ -122,14 +124,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ pendingJoinCode }) => 
               Mulai Bermain Sekarang
             </button>
             <p className="demo-hint">
-              Nanti saat Anda menempelkan konfigurasi Firebase (Spark Free Plan) di GitHub Secrets,
-              tombol <strong>Masuk dengan Gmail</strong> & sinkronisasi real-time antar HP otomatis
-              aktif.
+              Permainan lokal tersimpan di browser ini dan belum tersinkronisasi ke perangkat lain.
             </p>
           </form>
         )}
 
-        {error && <p className="error-text">{error}</p>}
+        {(isFirebaseConfigured || isCloudConfigured) && (
+          <form className="demo-login-form" onSubmit={handleDemoLogin}>
+            <label htmlFor="input-local-name" className="field-label">Atau bermain lokal di perangkat ini</label>
+            <input id="input-local-name" className="text-input" placeholder="Nama panggilan" value={demoName} onChange={e => setDemoName(e.target.value)} maxLength={24} />
+            <button type="submit" className="btn-secondary">Main lokal</button>
+            <p className="demo-hint">Permainan lokal tidak tersinkronisasi antarperangkat.</p>
+          </form>
+        )}
+        {error && <p className="error-text" role="alert">{error}</p>}
       </div>
     </main>
   );

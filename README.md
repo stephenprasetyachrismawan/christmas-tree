@@ -1,51 +1,28 @@
-# Everglow — Hias Pohon Natal 3D Bersama
+# Everglow
 
-Web app gamifikasi **Mobile-First 3D** untuk menghias pohon Natal bersama pasangan, teman, atau keluarga (**maksimal 4 orang per grup**). Di-host **100% static di GitHub Pages** dengan **custom domain** tanpa perlu server sendiri.
+Aplikasi menghias pohon Natal 3D bersama hingga empat anggota. Mode lokal menyimpan data di browser dan tidak menyinkronkannya ke perangkat lain. Mode Supabase disiapkan untuk autentikasi Google, grup, perubahan pohon, dan foto privat.
 
-## Fitur Utama
-- **Login Gmail (Google Sign-In)** & grup persisten lintas perangkat (HP/laptop).
-- **Pohon Natal 3D Detail** (Three.js + React Three Fiber): putar 360°, zoom, lampu kabel melilit (*twinkle / steady / wave*), salju 3D, dan kado di bawah pohon.
-- **Koleksi Ornamen 3D Lengkap**: bola kaca/metalik, lonceng, pita, permen tongkat, kue jahe, kristal salju, lentera, buah pinus, **Kartu Harapan (Wish Tag)**, dan **Bingkai Foto Polaroid 3D** langsung dari galeri HP.
-- **5 Tema Berurutan (Level = Tema, Santai Semua)**: *Classic Cozy*, *Winter Wonderland*, *Candy & Gingerbread*, *Midnight Starlight*, dan *Rustic Nordic*.
-- **Gamifikasi Santai**: *Christmas Spirit Meter*, 3 mini-quest per tema untuk membuka **Tree Topper 3D**, **Submit Bersama (Ready Check)**, **Galeri Kenangan 3D**, **Quick Reactions**, dan **Export Foto Kartu Ucapan (PNG)**.
+## Menjalankan lokal
 
----
-
-## Cara Deploy 100% Gratis di GitHub Pages + Custom Domain (Tanpa Server)
-
-### 1. Setup Firebase (Spark Plan / Gratis)
-1. Buka [Firebase Console](https://console.firebase.google.com/) → buat project baru (misal `everglow-tree`).
-2. **Aktifkan Login Gmail:** Buka **Authentication → Sign-in method → Google → Enable**.
-3. **Daftarkan Domain Anda:** Buka **Authentication → Settings → Authorized domains** → tambahkan:
-   - `stephenprasetyachrismawan.github.io`
-   - Custom domain Anda (misal `everglow.domainanda.com`).
-4. **Aktifkan Realtime Database:** Buka **Realtime Database → Create Database** (pilih lokasi terdekat, misal `asia-southeast1`).
-5. **Pasang Security Rules:** Salin isi file `firebase.rules.json` ke tab **Rules** di Firebase Realtime Database lalu klik **Publish**.
-6. **Ambil Web Config:** Buka **Project Settings → General → Your apps → Add Web App**, lalu catat 7 nilai config-nya.
-
-### 2. Masukkan Secrets ke GitHub Repository
-Di repo GitHub Anda, buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan 7 secret berikut:
-- `VITE_FIREBASE_API_KEY`
-- `VITE_FIREBASE_AUTH_DOMAIN`
-- `VITE_FIREBASE_DATABASE_URL`
-- `VITE_FIREBASE_PROJECT_ID`
-- `VITE_FIREBASE_STORAGE_BUCKET`
-- `VITE_FIREBASE_MESSAGING_SENDER_ID`
-- `VITE_FIREBASE_APP_ID`
-
-### 3. Aktifkan GitHub Pages & Custom Domain
-1. Di repo GitHub, buka **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. Untuk **Custom Domain**:
-   - Tambahkan file `public/CNAME` berisi domain Anda (misal `everglow.domainanda.com`), **atau** isi langsung di kolom **Custom domain** pada halaman Settings → Pages.
-   - Di penyedia DNS domain Anda, buat record `CNAME` mengarah ke `stephenprasetyachrismawan.github.io` (untuk subdomain) atau 4 `A` record GitHub Pages (untuk apex domain).
-   - Centang **Enforce HTTPS**.
-3. Push ke branch `main` — workflow `.github/workflows/deploy.yml` akan otomatis build & publish!
-
----
-
-## Pengembangan Lokal
 ```bash
-npm install
+npm ci
 npm run dev
+npm run build
+npm run lint
+npm run test:database
 ```
-*(Jika `.env.local` belum diisi, aplikasi otomatis berjalan dalam **Mode Preview Lokal** menggunakan `localStorage` sehingga semua fitur 3D, grup, tema, foto, dan galeri bisa langsung dicoba.)*
+
+Tanpa konfigurasi cloud yang diaktifkan, aplikasi berjalan dalam mode lokal. Pengujian database memakai PostgreSQL lokal berbasis PGlite, bukan proyek Supabase online.
+
+## Menyiapkan Supabase
+
+1. Tinjau kedua file di `supabase/migrations`. Baseline membuat tabel dan kebijakan untuk proyek baru; migrasi kedua mengganti fungsi edit agar semua anggota harus siap sebelum tema selesai dan menambahkan tabel ke publikasi Realtime. Keduanya telah diterapkan pada proyek `christmas-tree` dan tercatat dalam riwayat migrasi. Jika proyek sudah memiliki tabel atau bucket, bandingkan terlebih dahulu strukturnya; jangan menjalankan migrasi lama dua kali atau memperbaiki riwayat secara membabi buta.
+2. Di Supabase Authentication, aktifkan Google dengan kredensial OAuth yang dibuat pemilik proyek. Tambahkan URL aplikasi ke daftar redirect yang diizinkan. Jangan masukkan client secret atau service-role key ke aplikasi frontend.
+3. Salin `.env.example` ke `.env.local`. Isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY` dengan nilai publik proyek. Setelah migrasi dan Google OAuth selesai dikonfigurasi, atur `VITE_SUPABASE_ENABLED=true`. Tombol main lokal tetap tersedia.
+4. Untuk GitHub Pages, konfigurasi frontend publik tersedia di `.env.production`. Pastikan URL deployment diizinkan sebagai redirect Supabase dan domain disetujui di penyedia OAuth. Workflow membangun dan menerbitkan saat push ke `main`.
+
+Tautan undangan berisi kode grup acak dan harus dibagikan hanya kepada orang yang hendak diundang. Foto disimpan sebagai JPEG di bucket privat `everglow-photos`, dengan kebijakan akses yang menggunakan keanggotaan grup. Semua anggota grup, termasuk yang offline, harus menandai siap sebelum tema dapat selesai. Saat ini belum ada fitur keluar dari grup, indikator kehadiran lintas perangkat, atau reaksi lintas perangkat di mode Supabase.
+
+## Status aset
+
+Aset model dan panorama pada `public/` berasal dari repository yang ada. Lisensi sumber individualnya belum ditemukan di repository; verifikasi hak pakai sebelum distribusi publik. Perubahan terbaru memakai aset yang sama, tanpa menambahkan aset pihak ketiga.

@@ -25,6 +25,12 @@ export default function App() {
   const [joinError, setJoinError] = useState<string | null>(null);
 
   useEffect(() => {
+    const onSyncError = (event: Event) => setJoinError((event as CustomEvent<string>).detail);
+    window.addEventListener('everglow-sync-error', onSyncError);
+    return () => window.removeEventListener('everglow-sync-error', onSyncError);
+  }, []);
+
+  useEffect(() => {
     return subscribeAuth((u) => {
       setUser(u);
       setAuthReady(true);
